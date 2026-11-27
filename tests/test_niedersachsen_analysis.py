@@ -329,7 +329,7 @@ def test_search_filters_active_type_paginates_and_merges_seen_and_new(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ):
-    """@spec REQ-13"""
+    """@spec REQ-13, REQ-17"""
     class FakeLocator:
         def __init__(self, page, selector: str):
             self.page = page
@@ -492,7 +492,14 @@ def test_search_filters_active_type_paginates_and_merges_seen_and_new(
     ]
     assert results[1].keyword == "Datenanalyse; SBOM"
     output = capsys.readouterr().out
-    assert "Fresh tender" in output
+    assert output.count("Fresh tender") == 1
+    assert (
+        "[Niedersachsen | themes: AI, Software | "
+        "keywords: Datenanalyse, SBOM]"
+    ) in output
+    assert output.rindex("Monitoring Niedersachsen keyword: SBOM") < output.index(
+        "unique new Niedersachsen result(s)"
+    )
     assert "Seen tender" not in output
 
 

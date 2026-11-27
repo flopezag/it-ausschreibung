@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence, cast
 from urllib.parse import urljoin
 
+from analyse.terminal import print_unique_results
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # Allows parsing and CSV tests without Playwright installed.
@@ -277,7 +279,7 @@ def search_dtvp_announcements(
     seen_keys: set[str] | None = None,
     published_since: date | None = None,
 ) -> list[DtvpAnnouncement]:
-    """Search DTVP with each theme's keywords and CPVs within the date window."""
+    """Search DTVP and print unique new results after all keywords. @spec REQ-05, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && python -m playwright install"
@@ -292,6 +294,7 @@ def search_dtvp_announcements(
     print(f"Including announcements published on or after {date_cutoff:%d.%m.%Y}.")
     print()
     unique: dict[str, DtvpAnnouncement] = {}
+    new_unique: dict[str, DtvpAnnouncement] = {}
     run_started_at = time.perf_counter()
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless)
@@ -321,7 +324,6 @@ def search_dtvp_announcements(
                     )
                     results_loaded_at = time.perf_counter()
 
-                    keyword_results: dict[str, DtvpAnnouncement] = {}
                     current_page, total_pages = _page_numbers(page)
                     page_count = 0
                     while True:
@@ -332,7 +334,7 @@ def search_dtvp_announcements(
                             if not _is_within_date_window(announcement, date_cutoff):
                                 continue
                             if announcement_identity(announcement) not in previously_seen:
-                                merge_announcement(keyword_results, announcement)
+                                merge_announcement(new_unique, announcement)
                             merge_announcement(unique, announcement)
 
                         if current_page >= total_pages:
@@ -348,9 +350,6 @@ def search_dtvp_announcements(
                         )
                         current_page, total_pages = _page_numbers(page)
                     keyword_finished_at = time.perf_counter()
-                    print_keyword_results(
-                        keyword, keyword_results.values(), theme=theme.name
-                    )
                     print(
                         f"Timing DTVP keyword {keyword!r}: "
                         f"search/setup/results wait "
@@ -366,6 +365,7 @@ def search_dtvp_announcements(
             browser.close()
 
     print(f"DTVP search completed in {time.perf_counter() - run_started_at:.2f}s.")
+    print_unique_results("DTVP", new_unique.values())
     return list(unique.values())
 
 

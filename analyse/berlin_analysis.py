@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any, Iterable, cast
 from urllib.parse import urlencode, urljoin
 
+from analyse.terminal import print_unique_results
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # Allows parsing and CSV tests without Playwright installed.
@@ -241,7 +243,7 @@ def search_berlin_projects(
     seen_keys: set[str] | None = None,
     published_since: date | None = None,
 ) -> list[BerlinProject]:
-    """Search Berlin announcements by configured themes and keywords. @spec REQ-12"""
+    """Search Berlin and print unique new results after all keywords. @spec REQ-12, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && "
@@ -261,6 +263,7 @@ def search_berlin_projects(
         f"{date_cutoff:%d.%m.%Y}."
     )
     unique: dict[str, BerlinProject] = {}
+    new_unique: dict[str, BerlinProject] = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless)
         try:
@@ -275,7 +278,6 @@ def search_berlin_projects(
                         f"{KEYWORD_COLOR}Monitoring Berlin keyword: "
                         f"{keyword}{COLOR_RESET}"
                     )
-                    keyword_results: dict[str, BerlinProject] = {}
                     visited_starts: set[int] = set()
                     start: int | None = 0
                     while start is not None:
@@ -295,17 +297,15 @@ def search_berlin_projects(
                                 continue
                             key = project_identity(project)
                             if key not in previously_seen:
-                                merge_project(keyword_results, project)
+                                merge_project(new_unique, project)
                             merge_project(unique, project)
                         start = _next_page_start(page)
 
-                    print_keyword_results(
-                        keyword, keyword_results.values(), theme=theme.name
-                    )
                 print()
         finally:
             browser.close()
 
+    print_unique_results("Berlin", new_unique.values())
     return list(unique.values())
 
 

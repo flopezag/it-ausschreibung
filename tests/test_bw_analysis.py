@@ -302,7 +302,7 @@ def test_search_paginates_filters_seen_and_old_projects_and_merges_metadata(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ):
-    """@spec REQ-11"""
+    """@spec REQ-11, REQ-17"""
     class FakeLocator:
         def __init__(self, page, kind):
             self.page = page
@@ -449,7 +449,11 @@ def test_search_paginates_filters_seen_and_old_projects_and_merges_metadata(
         _search_url("Sprachmodell"),
     ]
     output = capsys.readouterr().out
-    assert "Fresh project" in output
+    assert output.count("Fresh project") == 1
+    assert "[Baden-Württemberg | themes: AI | keywords: Datenanalyse, Sprachmodell]" in output
+    assert output.rindex("Monitoring Baden-Württemberg keyword: Sprachmodell") < output.index(
+        "unique new Baden-Württemberg result(s)"
+    )
     assert "Previously seen" not in output
     assert "Old project" not in output
 

@@ -2,8 +2,8 @@
 
 Searches `it-ausschreibung.de` for tenders, tracks previously seen results, and
 includes standalone searches for announcements on DTVP and the Brandenburg,
-Baden-Württemberg, Berlin, Niedersachsen, and GIZ procurement portals, plus
-intended calls from ESA STAR.
+Baden-Württemberg, Berlin, Niedersachsen, NRW, Hessen, and GIZ procurement
+portals, plus intended calls from ESA STAR.
 
 Default JSON histories and their `.bk` backups are stored in the repository's
 `output/` directory. You can override a history location with `--seen-file`.
@@ -82,7 +82,7 @@ found. It lists details and matching keyword(s) for new tenders. Its optional
 `--csv-file` exports all tenders found during that run, including tenders
 already in history.
 
-Run all five portal monitors together and print only unique current-run
+Run every configured portal monitor together and print only unique current-run
 matches:
 
 ```bash
@@ -97,6 +97,13 @@ browsers. Each portal keeps its own history, and later searches continue if a
 source fails. The command reports failures and exits non-zero if any source or
 requested export fails. IT-Ausschreibung's public `Auftraggeber` address is
 used as the client value because its organization name is not shown publicly.
+The sources are IT-Ausschreibung, DTVP, Brandenburg, Baden-Württemberg,
+Berlin, Niedersachsen, NRW, ESA STAR, GIZ, and Hessen.
+
+Each standalone portal command searches every configured keyword or path
+before listing results. It prints each new tender once at the end, merging its
+matched themes and keywords; tenders already in that portal's history are not
+repeated as new.
 
 To search or monitor a custom set of keywords, pass a comma-separated list:
 
@@ -264,8 +271,8 @@ months and accumulates history in `output/seen_berlin.json`. Use `--seen-file
 path/to/seen_berlin.json` to select another history file,
 `--csv-file path/to/results.csv` to export the accumulated history, or
 `--headed` to show the browser. Changed JSON history and existing CSV output
-are backed up to `.bk`. Berlin has its own standalone command and is not part
-of `monitor-all`.
+are backed up to `.bk`. Berlin has its own standalone command and is also
+included in `monitor-all`.
 
 ## Niedersachsen Vergabeplattform
 
@@ -288,8 +295,56 @@ The search includes notices published within the last two calendar months and
 accumulates history in `output/seen_niedersachsen.json`. Use `--seen-file` to select
 another history, `--csv-file path/to/results.csv` to export accumulated
 results, or `--headed` to show the browser. Changed JSON history and existing
-CSV output are backed up to `.bk`. The command is standalone and is not part
-of `monitor-all`.
+CSV output are backed up to `.bk`. The command remains available standalone
+and is also included in `monitor-all`.
+
+## NRW Vergabemarktplatz
+
+The standalone NRW search uses the public extended-search page at
+`https://www.evergabe.nrw.de/VMPCenter/common/project/search.do?method=showExtendedSearch&fromExternal=true`.
+It reuses the same six themes and exact keywords as Niedersachsen, searches
+active tenders (“Ausschreibung”) across all procurement-rule choices, and
+retains the listing's publication date, deadline, title, publication type,
+contracting rule, issuing authority, and public detail URL. Results are
+deduplicated by detail URL, with matched themes and keywords combined. The
+search gives each keyword a fresh browser page, follows the portal's in-page
+next-page control, and waits for the page counter to advance before reading
+each result page.
+
+Run the search from the repository root:
+
+```bash
+python -m analyse.nrw_analysis
+```
+
+The search includes notices published within the last two calendar months and
+accumulates history in `output/seen_nrw.json`. Use `--seen-file` to select
+another history, `--csv-file path/to/results.csv` to export accumulated
+results, or `--headed` to show the browser. Changed JSON history and existing
+CSV output are backed up to `.bk`. NRW remains available standalone and is
+also included in `monitor-all`.
+
+## Hessen Vergabeplattform
+
+The standalone Hessen search uses the public
+`InvitationToTender` listing at
+`https://vergabe.hessen.de/NetServer/PublicationSearchControllerServlet`.
+It uses the exact six themes and keyword lists from NRW, searches all result
+pages, and merges matching detail URLs while retaining each matching theme
+and keyword. The public listing and detail page do not expose a publication
+date, so this field remains empty rather than being inferred.
+
+Run the search from the repository root:
+
+```bash
+python -m analyse.hessen_analysis
+```
+
+History is kept separately in `output/seen_hessen.json`. Use `--seen-file` to
+select another history, `--csv-file path/to/results.csv` to export accumulated
+results, or `--headed` to show the browser. Changed JSON history and existing
+CSV output are backed up to `.bk`. Hessen is available as a standalone
+command and is included in `monitor-all`.
 
 ## ESA STAR intended calls
 
@@ -317,7 +372,8 @@ Results and history are kept separately in `output/seen_esa_star.json`. Use
 `--seen-file path/to/history.json` to select another history,
 `--csv-file path/to/results.csv` to export accumulated results, or `--headed`
 to show the browser. Changed JSON history and existing CSV output are backed
-up to `.bk`. ESA STAR is a standalone command and is not part of `monitor-all`.
+up to `.bk`. ESA STAR remains available standalone and is also included in
+`monitor-all`.
 
 ## GIZ Vergabemarktplatz
 

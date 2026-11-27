@@ -8,7 +8,17 @@ from pathlib import Path
 
 import pytest
 
-from analyse import brandenburg_analysis, bw_analysis, dtvp_analysis, giz_analysis
+from analyse import (
+    berlin_analysis,
+    brandenburg_analysis,
+    bw_analysis,
+    dtvp_analysis,
+    esa_star_analysis,
+    giz_analysis,
+    hessen_analysis,
+    niedersachsen_analysis,
+    nrw_analysis,
+)
 from analyse import cli as analyse_cli
 from analyse import combined_monitor
 from analyse.models import Tender
@@ -19,6 +29,40 @@ def _history_paths(tmp_path: Path) -> dict[str, str]:
         source: str(tmp_path / f"{index}.json")
         for index, source in enumerate(combined_monitor.HISTORY_FILES)
     }
+
+
+def _patch_empty_searches(monkeypatch) -> None:
+    monkeypatch.setattr(
+        dtvp_analysis, "search_dtvp_announcements", lambda headless, seen_keys: []
+    )
+    monkeypatch.setattr(
+        brandenburg_analysis,
+        "search_brandenburg_projects",
+        lambda headless, seen_keys: [],
+    )
+    monkeypatch.setattr(
+        bw_analysis, "search_bw_projects", lambda headless, seen_keys: []
+    )
+    monkeypatch.setattr(
+        berlin_analysis, "search_berlin_projects", lambda headless, seen_keys: []
+    )
+    monkeypatch.setattr(
+        niedersachsen_analysis,
+        "search_niedersachsen_projects",
+        lambda headless, seen_keys: [],
+    )
+    monkeypatch.setattr(
+        nrw_analysis, "search_nrw_projects", lambda headless, seen_keys: []
+    )
+    monkeypatch.setattr(
+        esa_star_analysis, "search_esa_star_tenders", lambda headless: []
+    )
+    monkeypatch.setattr(
+        giz_analysis, "search_giz_announcements", lambda headless, seen_keys: []
+    )
+    monkeypatch.setattr(
+        hessen_analysis, "search_hessen_projects", lambda headless: []
+    )
 
 
 def test_deduplicate_notices_requires_all_reference_fields():
@@ -68,6 +112,7 @@ def test_monitor_all_exports_unique_results_and_keeps_source_histories(
     monkeypatch.setattr(
         combined_monitor, "HISTORY_FILES", _history_paths(tmp_path)
     )
+    _patch_empty_searches(monkeypatch)
     tender = Tender(
         "Multi-LLM platform",
         "https://example.com/tender",
@@ -148,7 +193,12 @@ def test_monitor_all_exports_unique_results_and_keeps_source_histories(
     assert Path(_history_paths(tmp_path)["DTVP"]).exists()
     assert Path(_history_paths(tmp_path)["Brandenburg"]).exists()
     assert Path(_history_paths(tmp_path)["Baden-Württemberg"]).exists()
+    assert Path(_history_paths(tmp_path)["Berlin"]).exists()
+    assert Path(_history_paths(tmp_path)["Niedersachsen"]).exists()
+    assert Path(_history_paths(tmp_path)["NRW"]).exists()
+    assert Path(_history_paths(tmp_path)["ESA STAR"]).exists()
     assert Path(_history_paths(tmp_path)["GIZ"]).exists()
+    assert Path(_history_paths(tmp_path)["Hessen"]).exists()
 
     previous_csv = output.read_text(encoding="utf-8")
     assert combined_monitor.run_combined_monitor(
@@ -165,6 +215,7 @@ def test_monitor_all_continues_after_failure_without_replacing_failed_history(
     """@spec REQ-10 Continue later sources without changing failed history."""
     history_files = _history_paths(tmp_path)
     monkeypatch.setattr(combined_monitor, "HISTORY_FILES", history_files)
+    _patch_empty_searches(monkeypatch)
     history_path = Path(history_files["DTVP"])
     old_history = [
         asdict(
@@ -207,9 +258,34 @@ def test_monitor_all_continues_after_failure_without_replacing_failed_history(
         lambda headless, seen_keys: later_sources.append("Baden-Württemberg") or [],
     )
     monkeypatch.setattr(
+        berlin_analysis,
+        "search_berlin_projects",
+        lambda headless, seen_keys: later_sources.append("Berlin") or [],
+    )
+    monkeypatch.setattr(
+        niedersachsen_analysis,
+        "search_niedersachsen_projects",
+        lambda headless, seen_keys: later_sources.append("Niedersachsen") or [],
+    )
+    monkeypatch.setattr(
+        nrw_analysis,
+        "search_nrw_projects",
+        lambda headless, seen_keys: later_sources.append("NRW") or [],
+    )
+    monkeypatch.setattr(
+        esa_star_analysis,
+        "search_esa_star_tenders",
+        lambda headless: later_sources.append("ESA STAR") or [],
+    )
+    monkeypatch.setattr(
         giz_analysis,
         "search_giz_announcements",
         lambda headless, seen_keys: later_sources.append("GIZ") or [],
+    )
+    monkeypatch.setattr(
+        hessen_analysis,
+        "search_hessen_projects",
+        lambda headless: later_sources.append("Hessen") or [],
     )
 
     status = combined_monitor.run_combined_monitor(
@@ -217,7 +293,16 @@ def test_monitor_all_continues_after_failure_without_replacing_failed_history(
     )
 
     assert status == 1
-    assert later_sources == ["Brandenburg", "Baden-Württemberg", "GIZ"]
+    assert later_sources == [
+        "Brandenburg",
+        "Baden-Württemberg",
+        "Berlin",
+        "Niedersachsen",
+        "NRW",
+        "ESA STAR",
+        "GIZ",
+        "Hessen",
+    ]
     assert history_path.read_text(encoding="utf-8") == old_content
     output = capsys.readouterr().out
     assert "DTVP: FAILED (RuntimeError: DTVP unavailable)" in output
@@ -258,6 +343,7 @@ def test_monitor_all_reports_csv_export_failure(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
         combined_monitor, "HISTORY_FILES", _history_paths(tmp_path)
     )
+    _patch_empty_searches(monkeypatch)
     monkeypatch.setattr(
         combined_monitor, "search_tenders_by_keyword", lambda keywords, headless: {}
     )
@@ -285,3 +371,126 @@ def test_monitor_all_reports_csv_export_failure(tmp_path, monkeypatch, capsys):
 
     assert status == 1
     assert "Combined CSV export failed: FileExistsError" in capsys.readouterr().out
+
+
+def test_monitor_all_attempts_every_portal_in_order(tmp_path, monkeypatch):
+    """@spec REQ-16 Attempt every portal from the combined monitor."""
+    monkeypatch.setattr(
+        combined_monitor, "HISTORY_FILES", _history_paths(tmp_path)
+    )
+    calls: list[str] = []
+
+    def search_source(source: str):
+        def search(headless, seen_keys):
+            calls.append(source)
+            return []
+
+        return search
+
+    monkeypatch.setattr(
+        combined_monitor,
+        "search_tenders_by_keyword",
+        lambda keywords, headless: calls.append("IT-Ausschreibung") or {},
+    )
+    monkeypatch.setattr(
+        dtvp_analysis,
+        "search_dtvp_announcements",
+        search_source("DTVP"),
+    )
+    monkeypatch.setattr(
+        brandenburg_analysis,
+        "search_brandenburg_projects",
+        search_source("Brandenburg"),
+    )
+    monkeypatch.setattr(
+        bw_analysis,
+        "search_bw_projects",
+        search_source("Baden-Württemberg"),
+    )
+    monkeypatch.setattr(
+        berlin_analysis,
+        "search_berlin_projects",
+        search_source("Berlin"),
+    )
+    monkeypatch.setattr(
+        niedersachsen_analysis,
+        "search_niedersachsen_projects",
+        search_source("Niedersachsen"),
+    )
+    monkeypatch.setattr(
+        nrw_analysis,
+        "search_nrw_projects",
+        search_source("NRW"),
+    )
+    monkeypatch.setattr(
+        esa_star_analysis,
+        "search_esa_star_tenders",
+        lambda headless: calls.append("ESA STAR") or [],
+    )
+    monkeypatch.setattr(
+        giz_analysis,
+        "search_giz_announcements",
+        search_source("GIZ"),
+    )
+    monkeypatch.setattr(
+        hessen_analysis,
+        "search_hessen_projects",
+        lambda headless: calls.append("Hessen") or [],
+    )
+
+    assert (
+        combined_monitor.run_combined_monitor(keyword_groups={})
+        == 0
+    )
+    assert calls == [
+        "IT-Ausschreibung",
+        "DTVP",
+        "Brandenburg",
+        "Baden-Württemberg",
+        "Berlin",
+        "Niedersachsen",
+        "NRW",
+        "ESA STAR",
+        "GIZ",
+        "Hessen",
+    ]
+
+
+def test_as_notice_maps_berlin_and_esa_star_fields():
+    """@spec REQ-16 Normalize source-specific fields into the shared schema."""
+    berlin_notice = combined_monitor._as_notice(
+        berlin_analysis.BerlinProject(
+            "06.11.2026",
+            "07.12.2026",
+            "Berlin tender",
+            "Open procedure",
+            "Berlin",
+            "AI",
+            "https://example.com/berlin",
+            "AI",
+        ),
+        "Berlin",
+    )
+    esa_notice = combined_monitor._as_notice(
+        esa_star_analysis.ESAStarTender(
+            "TA-1",
+            "",
+            "Open",
+            "ESA tender",
+            "Tender description",
+            "2026-11-06",
+            "https://example.com/esa",
+            "AI / Data",
+            "Machine learning",
+            "Root > ML",
+            "Root > ML",
+        ),
+        "ESA STAR",
+    )
+
+    assert berlin_notice.client == "Berlin"
+    assert berlin_notice.publication_type == "Open procedure"
+    assert esa_notice.published == "2026-11-06"
+    assert esa_notice.publication_type == "Open"
+    assert esa_notice.theme == "AI / Data"
+    assert esa_notice.keyword == "Machine learning"

@@ -17,7 +17,12 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence, cast
 from urllib.parse import urljoin
 
-from analyse.terminal import COLOR_RESET, KEYWORD_COLOR, THEME_COLOR
+from analyse.terminal import (
+    COLOR_RESET,
+    KEYWORD_COLOR,
+    THEME_COLOR,
+    print_unique_results,
+)
 
 try:
     from playwright.sync_api import sync_playwright
@@ -666,7 +671,7 @@ def search_esa_star_tenders(
     rows: Iterable[ESATechnologyRow] = ESA_STAR_ROWS,
     headless: bool = True,
 ) -> list[ESARowSearchResult]:
-    """Search each full tree path and report results per supplied row. @spec REQ-14"""
+    """Search paths and report deduplicated new tenders. @spec REQ-14, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && "
@@ -779,14 +784,6 @@ def print_row_results(row_results: Iterable[ESARowSearchResult]) -> None:
         )
         if not row_result.tenders:
             print("  No matching intended calls.")
-        for tender in row_result.tenders:
-            print(
-                f"  - {tender.tender_action_number} | {tender.status} | "
-                f"{tender.announcement_date} | {tender.title}"
-            )
-            print(f"    {tender.url}")
-
-
 def load_seen_tenders(seen_file: str | Path) -> list[ESAStarTender]:
     """Load this portal's independent JSON history. @spec REQ-08, REQ-14"""
     path = Path(seen_file)
@@ -909,7 +906,7 @@ def save_tenders_csv(
 
 
 def main() -> None:
-    """Run ESA STAR search with independent history and optional CSV. @spec REQ-14"""
+    """Run ESA STAR search with a final unique tender list. @spec REQ-14, REQ-17"""
     parser = argparse.ArgumentParser(
         description=(
             "Search ESA STAR intended calls for Germany and selected "
@@ -935,6 +932,13 @@ def main() -> None:
     for row_result in row_results:
         for tender in row_result.tenders:
             merge_tender(current, tender)
+
+    new_tenders = {
+        key: tender
+        for key, tender in current.items()
+        if key not in seen_keys
+    }
+    print_unique_results("ESA STAR", new_tenders.values())
 
     saved: dict[str, ESAStarTender] = {}
     for tender in [*seen_tenders, *current.values()]:

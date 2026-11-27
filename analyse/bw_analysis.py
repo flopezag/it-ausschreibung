@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence, cast
 from urllib.parse import urlencode, urljoin
 
+from analyse.terminal import print_unique_results
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # Allows parsing and CSV tests without Playwright installed.
@@ -245,7 +247,7 @@ def search_bw_projects(
     seen_keys: set[str] | None = None,
     published_since: date | None = None,
 ) -> list[BWProject]:
-    """Search BW tenders by configured themes and keywords. @spec REQ-11"""
+    """Search BW and print unique new results after all keywords. @spec REQ-11, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && python -m playwright install"
@@ -264,6 +266,7 @@ def search_bw_projects(
         f"{date_cutoff:%d.%m.%Y}."
     )
     unique: dict[str, BWProject] = {}
+    new_unique: dict[str, BWProject] = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless)
         try:
@@ -283,7 +286,6 @@ def search_bw_projects(
                         "heading", name=re.compile(r"Ihr Suchergebnis")
                     ).wait_for(state="visible", timeout=60000)
 
-                    keyword_results: dict[str, BWProject] = {}
                     while True:
                         for project in _extract_page_projects(
                             page, keyword, theme.name
@@ -292,7 +294,7 @@ def search_bw_projects(
                                 continue
                             key = project_identity(project)
                             if key not in previously_seen:
-                                merge_project(keyword_results, project)
+                                merge_project(new_unique, project)
                             merge_project(unique, project)
 
                         next_page = page.get_by_role("link", name="›")
@@ -303,14 +305,12 @@ def search_bw_projects(
                             "heading", name=re.compile(r"Ihr Suchergebnis")
                         ).wait_for(state="visible", timeout=60000)
 
-                    print_keyword_results(
-                        keyword, keyword_results.values(), theme=theme.name
-                    )
                 print()
 
         finally:
             browser.close()
 
+    print_unique_results("Baden-Württemberg", new_unique.values())
     return list(unique.values())
 
 

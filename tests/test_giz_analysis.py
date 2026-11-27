@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -146,6 +147,7 @@ def test_merge_announcement_deduplicates_and_combines_search_metadata():
 def test_search_uses_themes_filters_seen_old_results_and_walks_pages(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
+    """@spec REQ-07, REQ-17"""
     class FakeLocator:
         def __init__(self, page, kind):
             self.page = page
@@ -230,14 +232,19 @@ def test_search_uses_themes_filters_seen_old_results_and_walks_pages(
     )
     fake_playwright = FakePlaywright()
     monkeypatch.setattr(giz_analysis, "sync_playwright", lambda: fake_playwright)
-    monkeypatch.setattr(
-        giz_analysis,
-        "_extract_page_announcements",
-        lambda page, keyword, theme: (
+    def extract_announcements(page, keyword, theme):
+        announcements = (
             [recent, old, previously_seen]
             if page.current_page == 1
             else [second_page]
-        ),
+        )
+        return [
+            replace(announcement, keyword=keyword, theme=theme)
+            for announcement in announcements
+        ]
+
+    monkeypatch.setattr(
+        giz_analysis, "_extract_page_announcements", extract_announcements
     )
 
     found = giz_analysis.search_giz_announcements(
@@ -247,12 +254,18 @@ def test_search_uses_themes_filters_seen_old_results_and_walks_pages(
     )
 
     assert [item.title for item in found] == ["Recent", "Seen", "Second page"]
+    assert found[0].keyword == "alpha; beta"
     assert fake_playwright.browser.page.keywords == ["alpha", "beta"]
     output = capsys.readouterr().out
     assert "Old" not in output
     assert "Seen" not in output
-    assert "Recent" in output
-    assert "Second page" in output
+    assert output.count("Recent") == 1
+    assert output.count("Second page") == 1
+    assert "unique new GIZ result(s)" in output
+    assert "[GIZ | themes: AI | keywords: alpha, beta]" in output
+    assert output.rindex("Monitoring GIZ keyword: beta") < output.index(
+        "unique new GIZ result(s)"
+    )
     assert "Monitoring GIZ theme: AI" in output
 
 

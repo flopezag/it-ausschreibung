@@ -2,7 +2,7 @@
 
 > **Phase:** Plan
 > **Status:** As-is architecture, inferred from the repository.
-> **Last reviewed:** 2026-11-13
+> **Last reviewed:** 2026-11-16
 
 ## 1. Stack
 
@@ -24,7 +24,7 @@
 ├── analyse/
 │   ├── cli.py                  # search, monitor, combined-monitor, and task commands
 │   ├── browser_search.py       # IT-Ausschreibung search, metadata extraction, and links
-│   ├── combined_monitor.py     # five-source orchestration, cross-source dedup, combined CSV
+│   ├── combined_monitor.py     # all-source orchestration, cross-source dedup, combined CSV
 │   ├── monitor.py              # seen/new comparison, theme aggregation and reporting
 │   ├── storage.py              # IT-Ausschreibung JSON history and CSV persistence
 │   ├── models.py               # Shared Tender record
@@ -35,6 +35,8 @@
 │   ├── bw_analysis.py          # Standalone Baden-Württemberg portal search
 │   ├── berlin_analysis.py      # Standalone Berlin announcement search
 │   ├── niedersachsen_analysis.py # Standalone Niedersachsen announcement search
+│   ├── nrw_analysis.py         # Standalone NRW Vergabemarktplatz search
+│   ├── hessen_analysis.py      # Standalone Hessen Vergabeplattform search
 │   ├── esa_star_analysis.py    # Standalone ESA STAR intended-call search
 │   └── giz_analysis.py         # Standalone GIZ portal search
 ├── tests/
@@ -45,6 +47,8 @@
 │   ├── test_bw_analysis.py
 │   ├── test_berlin_analysis.py
 │   ├── test_niedersachsen_analysis.py
+│   ├── test_nrw_analysis.py
+│   ├── test_hessen_analysis.py
 │   ├── test_esa_star_analysis.py
 │   └── test_giz_analysis.py
 ├── requirements.txt
@@ -65,19 +69,21 @@ backups. These are operational data, not source modules.
 - `analyse.combined_monitor` runs each portal's structured search workflow,
   keeps portal histories independent, normalizes current-run records, merges
   only records sharing title, publication date, client, and URL, and reports
-  source status plus an optional combined CSV.
+  source status plus an optional combined CSV. It includes every configured
+  portal while preserving each portal's standalone command.
 - `analyse.mailer` contains SMTP delivery functionality. The current monitor
   flow does not report a delivery result, and the send-related tests are
   commented pending that status contract.
 - `analyse.tasks` constructs a Windows Task Scheduler command that invokes the
   main CLI.
 - `dtvp_analysis`, `brandenburg_analysis`, `bw_analysis`, `berlin_analysis`,
-  `niedersachsen_analysis`, `esa_star_analysis`, and `giz_analysis`
+  `niedersachsen_analysis`, `nrw_analysis`, `hessen_analysis`,
+  `esa_star_analysis`, and `giz_analysis`
   are standalone portal workflows. Each owns its portal-specific theme/search
   configuration, parsing, date handling, JSON history, CSV output, and
   command-line entry point.
 - Each portal retains its standalone command and history workflow. The
-  `monitor-all` command orchestrates all five search functions without
+  `monitor-all` command orchestrates all ten search functions without
   replacing their portal-specific parsing or persistence.
 
 ## 4. Persistence and Interfaces
@@ -85,11 +91,12 @@ backups. These are operational data, not source modules.
 - The main monitor stores URLs in `output/seen_it-ausschreibung.json` by
   default.
   `SEEN_FILE` and `--seen-file` can select another path.
-- DTVP, Brandenburg, Baden-Württemberg, Berlin, Niedersachsen, ESA STAR, and
-  GIZ keep separate histories in `output/seen_dtvp.json`,
+- DTVP, Brandenburg, Baden-Württemberg, Berlin, Niedersachsen, NRW, ESA STAR,
+  GIZ, and Hessen keep separate histories in `output/seen_dtvp.json`,
   `output/seen_brandenburg.json`, `output/seen_bw.json`,
   `output/seen_berlin.json`, `output/seen_niedersachsen.json`,
-  `output/seen_esa_star.json`, and `output/seen_giz.json`.
+  `output/seen_nrw.json`, `output/seen_esa_star.json`,
+  `output/seen_giz.json`, and `output/seen_hessen.json`.
 - Default JSON histories and their `.bk` backups are stored in the repository
   `output/` directory; callers may override a history with `--seen-file`.
 - The BW search uses the portal's active-tender category and records its
@@ -103,13 +110,29 @@ backups. These are operational data, not source modules.
   `Ausschreibung` or `TNW`), and reads its table pagination controls. It
   retains publication type, contracting rule, issuing authority, deadline,
   publication date, and detail URL in its independent history.
+- The NRW search uses the public Vergabemarktplatz extended-search page,
+  selects only active tenders (“Ausschreibung”) across all procurement-rule
+  choices through its URL-encoded search state, starts navigation at the
+  response commit and waits for the asynchronous result heading in a fresh
+  page for each keyword, then paginates through the in-page next-page control
+  and verifies the page counter before extraction. It retains listing metadata
+  in its own history at `output/seen_nrw.json`. It reuses the Niedersachsen
+  theme set and remains available as a standalone command as well as a
+  `monitor-all` source.
+- The Hessen search uses the public `InvitationToTender` listing, searches
+  with NRW's exact theme/keyword set, follows listing pagination, and merges
+  duplicate detail URLs while retaining matched metadata. The public listing
+  and detail page do not expose a publication date; its normalized combined
+  record therefore leaves that field empty. Its history is independent at
+  `output/seen_hessen.json`.
 - The ESA STAR search targets intended calls, filters Country `DE`, and
   resolves full paths in the live Technology Keywords tree rather than using
   the adjacent keyword label. It preserves each supplied row, explicitly maps
   five supplied paths to their live equivalents, and reports both paths and
   results per row. Duplicate live-path queries are merged while category and
   path attribution are retained in independent history at
-  `output/seen_esa_star.json`. It remains outside `monitor-all`.
+  `output/seen_esa_star.json`. Its standalone workflow is also included in
+  `monitor-all`, with row results normalized and deduplicated by tender URL.
 - The main IT-Ausschreibung result model includes publication date, deadline,
   publication type, and the public `Auftraggeber` address as client information.
   The combined monitor maps each portal's publisher field into the shared
@@ -121,6 +144,11 @@ backups. These are operational data, not source modules.
 - User interaction is through command-line arguments and printed output.
 - Combined notice lines include the merged source, theme, and keyword values
   so operators can see which configured searches matched each result.
+- Standalone portal searches retain per-keyword/path progress output but defer
+  tender details until all searches finish; the final list includes each new
+  result once with merged theme/keyword metadata. ESA STAR retains per-path
+  result counts while printing tender details only in its final deduplicated
+  list.
 
 ## 5. External Integrations and Constraints
 
@@ -156,6 +184,7 @@ confirms a change.
   date, client, and URL; the main IT-Ausschreibung client value is the public
   Auftraggeber address rather than an organization name.
 - The root README documents usage; the full test suite is the principal
-  regression check. The latest targeted portal/CLI run passed 118 tests and
-  failed one known Brandenburg theme-configuration expectation; all five
-  combined-monitor tests passed. The full suite was not rerun.
+  regression check. The latest run passed 153 tests and failed one known,
+  unrelated Brandenburg theme-configuration expectation. Hessen and
+  combined-monitor tests passed (18 tests); the Hessen smoke search returned
+  a live result, and changed-file lint reported no errors.

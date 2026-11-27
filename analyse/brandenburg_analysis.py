@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence, cast
 from urllib.parse import urljoin
 
+from analyse.terminal import print_unique_results
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # Allows parsing and CSV tests without Playwright installed.
@@ -208,7 +210,7 @@ def search_brandenburg_projects(
     seen_keys: set[str] | None = None,
     published_since: date | None = None,
 ) -> list[BrandenburgProject]:
-    """Search Brandenburg tenders by configured themes and keywords."""
+    """Search Brandenburg and print unique new results after all keywords. @spec REQ-06, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && python -m playwright install"
@@ -224,6 +226,7 @@ def search_brandenburg_projects(
 
     print(f"Including Brandenburg tenders published on or after {date_cutoff:%d.%m.%Y}.")
     unique: dict[str, BrandenburgProject] = {}
+    new_unique: dict[str, BrandenburgProject] = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless)
         try:
@@ -251,7 +254,6 @@ def search_brandenburg_projects(
                         "heading", name=re.compile(r"Ihre Suche lieferte")
                     ).wait_for(state="visible", timeout=60000)
 
-                    keyword_results: dict[str, BrandenburgProject] = {}
                     current_page, total_pages = _page_numbers(page)
                     while True:
                         for project in _extract_page_projects(page, keyword, theme.name):
@@ -259,7 +261,7 @@ def search_brandenburg_projects(
                                 continue
                             key = project_identity(project)
                             if key not in previously_seen:
-                                merge_project(keyword_results, project)
+                                merge_project(new_unique, project)
                             merge_project(unique, project)
 
                         if current_page >= total_pages:
@@ -275,13 +277,11 @@ def search_brandenburg_projects(
                         )
                         current_page, total_pages = _page_numbers(page)
 
-                    print_keyword_results(
-                        keyword, keyword_results.values(), theme=theme.name
-                    )
                 print()
         finally:
             browser.close()
 
+    print_unique_results("Brandenburg", new_unique.values())
     return list(unique.values())
 
 

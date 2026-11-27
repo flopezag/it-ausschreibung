@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -213,6 +214,7 @@ def test_save_projects_csv_creates_backup(tmp_path: Path):
 def test_search_brandenburg_projects_filters_seen_and_old_results(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
+    """@spec REQ-06, REQ-17"""
     class FakeLocator:
         def __init__(self, page, kind):
             self.page = page
@@ -308,23 +310,49 @@ def test_search_brandenburg_projects_filters_seen_and_old_results(
         "https://example.de/fresh",
         "AI",
     )
+    def extract_projects(page, keyword, theme):
+        projects = [seen, old, fresh] if keyword == "Datenanalyse" else [
+            replace(fresh, keyword=keyword, theme="Software")
+        ]
+        return [
+            replace(project, keyword=keyword, theme=theme)
+            for project in projects
+        ]
+
     monkeypatch.setattr(
-        brandenburg_analysis,
-        "_extract_page_projects",
-        lambda page, keyword, theme: [seen, old, fresh],
+        brandenburg_analysis, "_extract_page_projects", extract_projects
     )
 
     found = brandenburg_analysis.search_brandenburg_projects(
-        themes=(BrandenburgTheme("AI", ("Datenanalyse",)),),
+        themes=(BrandenburgTheme("AI", ("Datenanalyse", "SBOM")),),
         seen_keys={brandenburg_analysis.project_identity(seen)},
         published_since=date(2026, 8, 19),
     )
 
-    assert found == [seen, fresh]
-    assert fake_playwright.browser.page.keywords == ["Datenanalyse"]
-    assert fake_playwright.browser.page.loading_states == ["hidden", "visible", "hidden"]
+    assert [project.title for project in found] == [
+        "Previously seen",
+        "Fresh project",
+    ]
+    assert found[1].keyword == "Datenanalyse; SBOM"
+    assert found[1].theme == "AI"
+    assert fake_playwright.browser.page.keywords == ["Datenanalyse", "SBOM"]
+    assert fake_playwright.browser.page.loading_states == [
+        "hidden",
+        "visible",
+        "hidden",
+        "visible",
+        "hidden",
+    ]
     output = capsys.readouterr().out
-    assert "Fresh project" in output
+    assert output.count("Fresh project") == 1
+    assert (
+        "[Brandenburg | themes: AI | "
+        "keywords: Datenanalyse, SBOM]"
+    ) in output
+    assert "unique new Brandenburg result(s)" in output
+    assert output.rindex("Monitoring Brandenburg keyword: SBOM") < output.index(
+        "unique new Brandenburg result(s)"
+    )
     assert "Previously seen" not in output
     assert "Old project" not in output
 

@@ -607,11 +607,11 @@ def test_print_row_results_colors_category_and_keyword(capsys):
 def test_main_reports_each_row_and_saves_independent_history(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
-    """@spec REQ-08, REQ-14"""
+    """@spec REQ-08, REQ-14, REQ-17"""
     first_row = esa_star_analysis.ESA_STAR_ROWS[0]
     row_results = [
         ESARowSearchResult(first_row, (_tender(),)),
-        ESARowSearchResult(esa_star_analysis.ESA_STAR_ROWS[1], ()),
+        ESARowSearchResult(esa_star_analysis.ESA_STAR_ROWS[1], (_tender(),)),
     ]
     saved: dict[str, object] = {}
     monkeypatch.setattr(
@@ -647,7 +647,9 @@ def test_main_reports_each_row_and_saves_independent_history(
     assert first_row.tree_path_text in output
     assert first_row.selection_tree_path_text in output
     assert "Results: 1" in output
-    assert "No matching intended calls." in output
+    assert output.count("Example call") == 1
+    assert "unique new ESA STAR result(s)" in output
+    assert output.rindex("Results:") < output.index("unique new ESA STAR result(s)")
     assert len(saved["history"]) == 1
     assert saved["seen_path"] == str(tmp_path / "history.json")
     assert len(saved["csv"]) == 1

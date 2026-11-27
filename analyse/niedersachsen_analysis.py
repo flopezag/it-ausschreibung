@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence, cast
 from urllib.parse import urljoin
 
+from analyse.terminal import print_unique_results
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # Allows parsing and CSV tests without Playwright installed.
@@ -229,7 +231,7 @@ def search_niedersachsen_projects(
     seen_keys: set[str] | None = None,
     published_since: date | None = None,
 ) -> list[NiedersachsenProject]:
-    """Search active Niedersachsen tenders by configured themes. @spec REQ-13"""
+    """Search Niedersachsen and print unique new results after all keywords. @spec REQ-13, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && "
@@ -249,6 +251,7 @@ def search_niedersachsen_projects(
         f"{date_cutoff:%d.%m.%Y}."
     )
     unique: dict[str, NiedersachsenProject] = {}
+    new_unique: dict[str, NiedersachsenProject] = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless)
         try:
@@ -264,7 +267,6 @@ def search_niedersachsen_projects(
                         f"{keyword}{COLOR_RESET}"
                     )
                     _configure_search_form(page, keyword)
-                    keyword_results: dict[str, NiedersachsenProject] = {}
                     current_page, total_pages = _page_numbers(page)
                     while current_page <= total_pages:
                         for project in _extract_page_projects(
@@ -274,7 +276,7 @@ def search_niedersachsen_projects(
                                 continue
                             key = project_identity(project)
                             if key not in previously_seen:
-                                merge_project(keyword_results, project)
+                                merge_project(new_unique, project)
                             merge_project(unique, project)
 
                         if current_page >= total_pages:
@@ -304,13 +306,11 @@ def search_niedersachsen_projects(
                                 f"page {next_page}."
                             )
 
-                    print_keyword_results(
-                        keyword, keyword_results.values(), theme=theme.name
-                    )
                 print()
         finally:
             browser.close()
 
+    print_unique_results("Niedersachsen", new_unique.values())
     return list(unique.values())
 
 

@@ -3,10 +3,10 @@
 ## Project Context
 
 * **Goal:** Find IT-related public procurement opportunities across multiple portals, retain their history, and make new notices reviewable.
-* **Current state:** Active development. The main monitor and standalone DTVP, Brandenburg, BW, Berlin, Niedersachsen, ESA STAR, and GIZ search modules are present.
-* **Last technical decision:** Store default portal history JSON and `.bk` backups under `output/`; keep custom `--seen-file` paths available.
-* **Validation:** Output-path portal/CLI tests: 118 passed, 1 known Brandenburg keyword-configuration failure; combined-monitor tests: 5 passed. `dbv-lint.py --changed` reported three existing return-placement errors in Brandenburg, DTVP, and GIZ plus one traceability warning.
-* **Next step:** Review the known Brandenburg keyword-configuration mismatch; ESA STAR REQ-14 is complete.
+* **Current state:** Active development. The main monitor and standalone DTVP, Brandenburg, BW, Berlin, Niedersachsen, NRW, ESA STAR, GIZ, and Hessen search modules are present; `monitor-all` attempts all ten sources.
+* **Last technical decision:** Keep per-portal histories independent and merge current-run results by normalized title, date, client, and URL.
+* **Validation:** REQ-17 standalone/combined focused tests: 132 passed, 1 known Brandenburg test deselected. Full suite: 155 passed, 1 pre-existing Brandenburg theme-configuration failure. Python compilation, CLI help, and CRLF-aware whitespace checks passed; lint still reports three pre-existing return-placement findings in Brandenburg, DTVP, and GIZ.
+* **Next step:** The standalone unique-results output is complete. Resolve the pre-existing Brandenburg keyword-configuration failure separately if requested.
 
 ## Checklist
 
@@ -27,11 +27,16 @@
 - [x] Add standalone Niedersachsen announcement search using the BW theme set, active tender type filter, independent history, pagination, and optional CSV export (REQ-13).
 - [x] Implement standalone ESA STAR search using Country `DE`, full live Technology Tree paths, transparent mappings for five screenshot/live discrepancies, per-row reporting, independent history, and optional CSV export (REQ-14).
 - [x] Color ESA STAR category and technology-keyword output using the shared terminal colors (REQ-14).
+- [x] Implement the standalone NRW Vergabemarktplatz search with Niedersachsen's themes, active tender filtering, independent history, pagination, and optional CSV export (REQ-15).
+- [x] Add standalone Hessen search using NRW's exact themes/keywords, deduplicate by detail URL, and retain independent history (REQ-16).
+- [x] Expand `monitor-all` to all portal integrations and report/export cross-source unique results while preserving separate histories (REQ-16).
+- [x] Update all standalone portal analyses to print each new result once at the end, merging keyword/path attribution (REQ-17).
 - [x] Add English ChatGPT phase prompts for Spec, Plan, Build, Test, Simplify, Ship, and optional Maintain.
 - [x] Complete initial project specifications, as-is architecture, and project context after owner confirmation.
-- [ ] Resolve the pre-existing Brandenburg keyword-configuration test failure; latest full run: 107 passed, 1 failed.
+- [ ] Resolve the pre-existing Brandenburg theme-configuration test failure; latest full run: 153 passed, 1 failed.
 - [x] Specify and approve REQ-10: run all five portals together, preserve independent histories, report per-source failures, and merge only exact title/date/client/link matches.
 - [ ] Improve CLI help to clearly describe `search`, `monitor`, and `install-task`.
+- [ ] Audit all application functions and add a descriptive multi-line docstring following [PEP 257](https://peps.python.org/pep-0257/#multi-line-docstrings).
 - [ ] Add focused tests for `analyse.cli.parse_args()` and `analyse.cli.main()`, including empty keywords, invalid JSON, and malformed CSV-style keyword input.
 - [ ] Add runtime validation for keyword values accepted by `analyse.browser_search` and `analyse.tasks`.
 - [ ] Convert project imports consistently to fully qualified package imports.
@@ -44,7 +49,7 @@
 - [ ] Consider a dry-run mode that searches without changing seen-history files.
 - [ ] Consider configuration for SMTP settings and default history/export paths.
 - [ ] Add Windows scheduled-task uninstall support or detect/update an existing task.
-- [ ] Add portal integrations: evergabe.de, Bayern, NRW, and EU Funding & Tenders.
+- [ ] Add portal integrations: evergabe.de, Bayern, and EU Funding & Tenders.
 - [ ] Decide whether packaging (`pyproject.toml`), Docker/portable environment support, or a status endpoint is needed for the intended deployment model; a status endpoint is only applicable if the CLI becomes a resident service.
 - [ ] Clarify whether the historic grouped-keyword monitor verification item is fully covered by the current attribution tests and a live run.
 
@@ -62,8 +67,8 @@
 
 ## Context Snapshot
 
-> **Last updated:** 2026-11-13
-> **Exact point:** Default portal history JSON files and `.bk` backups have been moved to repository-root `output/`; defaults, documentation, and scheduled-task history paths now point there. Custom history paths and scheduled CSV output are unchanged.
-> **Decision:** Use live ESA taxonomy paths for selectors, retain the supplied screenshot paths in each row, and report both values. No additional date cutoff.
-> **Validation:** Output-path portal/CLI tests: 118 passed with 1 known Brandenburg configuration failure; combined-monitor tests: 5 passed. The full suite was not rerun.
-> **Next action:** Address the existing Brandenburg configuration mismatch if requested.
+> **Last updated:** 2026-11-26
+> **Exact point:** Implemented REQ-17: standalone portal analyses show one final unique list of new tenders after all keyword/path searches.
+> **Decision:** Keep per-keyword/path progress, aggregate visible new tenders by the portal's current identity, and print each once with merged attribution. Histories, return values, CSV, date filtering, and `monitor-all` are unchanged.
+> **Validation:** Focused standalone/combined tests: 132 passed, one pre-existing Brandenburg configuration test deselected. Full suite: 155 passed, one known Brandenburg configuration failure. Syntax, CLI help, and CRLF-aware whitespace checks passed; changed-file lint still reports three known findings in pre-existing functions.
+> **Next action:** Investigate the unrelated Brandenburg theme-configuration mismatch only if requested.

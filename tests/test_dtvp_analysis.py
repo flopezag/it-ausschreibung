@@ -1,5 +1,6 @@
 import sys
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -126,6 +127,7 @@ def test_theme_configuration_contains_requested_keywords_and_cpv_codes():
 def test_search_uses_theme_cpv_and_filters_by_publication_date(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
+    """@spec REQ-05, REQ-17"""
     class FakeLocator:
         def __init__(self, page, selector):
             self.page = page
@@ -224,21 +226,31 @@ def test_search_uses_theme_cpv_and_filters_by_publication_date(
         "https://dtvp.de/new",
         "AI",
     )
+    def extract_announcements(page, keyword, theme):
+        return [
+            replace(announcement, keyword=keyword, theme=theme)
+            for announcement in [recent, old, fresh]
+        ]
+
     monkeypatch.setattr(
-        dtvp_analysis,
-        "_extract_page_announcements",
-        lambda page, keyword, theme: [recent, old, fresh],
+        dtvp_analysis, "_extract_page_announcements", extract_announcements
     )
     themes = (
         DtvpTheme("AI", ("Künstliche Intelligenz",), ("48000000-8",)),
         DtvpTheme("Robotics", ("Drohne",), ("42000000-6", "35000000-4")),
     )
 
-    assert dtvp_analysis.search_dtvp_announcements(
+    found = dtvp_analysis.search_dtvp_announcements(
         themes=themes,
         published_since=date(2026, 8, 2),
         seen_keys={announcement_identity(recent)},
-    ) == [recent, fresh]
+    )
+    assert [announcement.title for announcement in found] == [
+        "Recent announcement",
+        "New announcement",
+    ]
+    assert found[1].theme == "AI; Robotics"
+    assert found[1].keyword == "Künstliche Intelligenz; Drohne"
     assert fake_playwright.browser.page.keywords == ["Künstliche Intelligenz", "Drohne"]
     assert fake_playwright.browser.page.cpv_payloads == [
         [{"code": "48000000-8", "name": "Software package and information systems"}],
@@ -253,7 +265,15 @@ def test_search_uses_theme_cpv_and_filters_by_publication_date(
     output = capsys.readouterr().out
     assert "Recent announcement" not in output
     assert "Old announcement" not in output
-    assert "New announcement" in output
+    assert output.count("New announcement") == 1
+    assert "unique new DTVP result(s)" in output
+    assert (
+        "[DTVP | themes: AI, Robotics | "
+        "keywords: Künstliche Intelligenz, Drohne]"
+    ) in output
+    assert output.index("DTVP search completed") < output.index(
+        "unique new DTVP result(s)"
+    )
     assert f"{dtvp_analysis.THEME_COLOR}Monitoring DTVP theme: AI{dtvp_analysis.COLOR_RESET}" in output
     assert (
         f"{dtvp_analysis.THEME_COLOR}Monitoring DTVP theme: Robotics"

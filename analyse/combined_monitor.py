@@ -19,9 +19,14 @@ from urllib.parse import urlsplit, urlunsplit
 
 from analyse import (
     brandenburg_analysis,
+    berlin_analysis,
     bw_analysis,
     dtvp_analysis,
+    esa_star_analysis,
     giz_analysis,
+    hessen_analysis,
+    niedersachsen_analysis,
+    nrw_analysis,
 )
 from analyse.browser_search import search_tenders_by_keyword
 from analyse.models import Tender
@@ -67,7 +72,12 @@ HISTORY_FILES = {
     "DTVP": "output/seen_dtvp.json",
     "Brandenburg": "output/seen_brandenburg.json",
     "Baden-Württemberg": "output/seen_bw.json",
+    "Berlin": "output/seen_berlin.json",
+    "Niedersachsen": "output/seen_niedersachsen.json",
+    "NRW": "output/seen_nrw.json",
+    "ESA STAR": "output/seen_esa_star.json",
     "GIZ": "output/seen_giz.json",
+    "Hessen": hessen_analysis.HESSEN_SEEN_FILE,
 }
 
 
@@ -122,7 +132,7 @@ def _merge_values(*values: str) -> str:
 
 
 def deduplicate_notices(notices: Iterable[CombinedNotice]) -> list[CombinedNotice]:
-    """Merge matching notice metadata while preserving each source label. @spec REQ-10"""
+    """Merge matching notices and metadata. @spec REQ-10, REQ-16"""
     unique: dict[tuple[str, str, str, str], CombinedNotice] = {}
     for notice in notices:
         key = notice_identity(notice)
@@ -139,19 +149,35 @@ def deduplicate_notices(notices: Iterable[CombinedNotice]) -> list[CombinedNotic
     return list(unique.values())
 
 
+def _record_value(record: object, *attributes: str) -> str:
+    """Get the first populated field from a portal record. @spec REQ-16"""
+    value = ""
+    for attribute in attributes:
+        candidate = getattr(record, attribute, "")
+        if candidate:
+            value = str(candidate)
+            break
+    return value
+
+
 def _as_notice(
     record: object, source: str, theme: str = "", keyword: str = ""
 ) -> CombinedNotice:
+    """Normalize portal-specific records. @spec REQ-10, REQ-16"""
     return CombinedNotice(
         source=source,
-        published=str(getattr(record, "published", "")),
-        deadline=str(getattr(record, "deadline", "")),
-        title=str(getattr(record, "title", "")),
-        publication_type=str(getattr(record, "publication_type", "")),
-        client=str(getattr(record, "publisher", "")),
-        theme=theme or str(getattr(record, "theme", "")),
-        keyword=keyword or str(getattr(record, "keyword", "")),
-        url=str(getattr(record, "url", "") or ""),
+        published=_record_value(record, "published", "announcement_date"),
+        deadline=_record_value(record, "deadline"),
+        title=_record_value(record, "title"),
+        publication_type=_record_value(
+            record, "publication_type", "procedure", "status"
+        ),
+        client=_record_value(record, "publisher", "location"),
+        theme=theme or _record_value(record, "theme", "category"),
+        keyword=keyword or _record_value(
+            record, "keyword", "technology_keyword"
+        ),
+        url=_record_value(record, "url"),
     )
 
 
@@ -165,6 +191,7 @@ def _run_history_source(
     save: Callable[[Iterable[T], str | Path], None],
     headless: bool,
 ) -> SourceOutcome:
+    """Run one portal while preserving its independent history. @spec REQ-10, REQ-16"""
     found: list[T] = []
     notices: list[CombinedNotice] = []
     error_message = ""
@@ -234,6 +261,20 @@ def _run_it_ausschreibung(
     )
 
 
+def _search_esa_star(
+    seen_keys: set[str], headless: bool
+) -> list[esa_star_analysis.ESAStarTender]:
+    """Flatten and merge ESA row results by tender URL. @spec REQ-16"""
+    row_results = esa_star_analysis.search_esa_star_tenders(
+        headless=headless
+    )
+    tenders: dict[str, esa_star_analysis.ESAStarTender] = {}
+    for row_result in row_results:
+        for tender in row_result.tenders:
+            esa_star_analysis.merge_tender(tenders, tender)
+    return list(tenders.values())
+
+
 def _run_quietly(operation: Callable[[], SourceOutcome]) -> SourceOutcome:
     output = StringIO()
     with redirect_stdout(output):
@@ -261,7 +302,7 @@ def run_combined_monitor(
     csv_file: str | Path | None = None,
     keyword_groups: dict[str, tuple[str, ...]] | None = None,
 ) -> int:
-    """Run all portal searches and publish unique current-run notices. @spec REQ-10"""
+    """Publish unique notices from every configured portal. @spec REQ-10, REQ-16"""
     if keyword_groups is None:
         from analyse.cli import THEME_KEYWORDS
 
@@ -323,6 +364,60 @@ def run_combined_monitor(
         ),
         _run_quietly(
             lambda: _run_history_source(
+                "Berlin",
+                history_files["Berlin"],
+                berlin_analysis.load_seen_projects,
+                berlin_analysis.project_identity,
+                lambda seen, visible: berlin_analysis.search_berlin_projects(
+                    headless=visible, seen_keys=seen
+                ),
+                berlin_analysis.merge_project,
+                berlin_analysis.save_seen_projects,
+                headless,
+            ),
+        ),
+        _run_quietly(
+            lambda: _run_history_source(
+                "Niedersachsen",
+                history_files["Niedersachsen"],
+                niedersachsen_analysis.load_seen_projects,
+                niedersachsen_analysis.project_identity,
+                lambda seen, visible: niedersachsen_analysis.search_niedersachsen_projects(
+                    headless=visible, seen_keys=seen
+                ),
+                niedersachsen_analysis.merge_project,
+                niedersachsen_analysis.save_seen_projects,
+                headless,
+            ),
+        ),
+        _run_quietly(
+            lambda: _run_history_source(
+                "NRW",
+                history_files["NRW"],
+                nrw_analysis.load_seen_projects,
+                nrw_analysis.project_identity,
+                lambda seen, visible: nrw_analysis.search_nrw_projects(
+                    headless=visible, seen_keys=seen
+                ),
+                nrw_analysis.merge_project,
+                nrw_analysis.save_seen_projects,
+                headless,
+            ),
+        ),
+        _run_quietly(
+            lambda: _run_history_source(
+                "ESA STAR",
+                history_files["ESA STAR"],
+                esa_star_analysis.load_seen_tenders,
+                esa_star_analysis.tender_identity,
+                _search_esa_star,
+                esa_star_analysis.merge_tender,
+                esa_star_analysis.save_seen_tenders,
+                headless,
+            ),
+        ),
+        _run_quietly(
+            lambda: _run_history_source(
                 "GIZ",
                 history_files["GIZ"],
                 giz_analysis.load_seen_announcements,
@@ -332,6 +427,20 @@ def run_combined_monitor(
                 ),
                 giz_analysis.merge_announcement,
                 giz_analysis.save_seen_announcements,
+                headless,
+            ),
+        ),
+        _run_quietly(
+            lambda: _run_history_source(
+                "Hessen",
+                history_files["Hessen"],
+                hessen_analysis.load_seen_projects,
+                hessen_analysis.project_identity,
+                lambda seen, visible: hessen_analysis.search_hessen_projects(
+                    headless=visible
+                ),
+                hessen_analysis.merge_project,
+                hessen_analysis.save_seen_projects,
                 headless,
             ),
         ),

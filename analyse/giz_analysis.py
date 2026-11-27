@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence, cast
 from urllib.parse import urljoin
 
+from analyse.terminal import print_unique_results
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:  # Allows parsing and CSV tests without Playwright installed.
@@ -232,7 +234,7 @@ def search_giz_announcements(
     seen_keys: set[str] | None = None,
     published_since: date | None = None,
 ) -> list[GIZAnnouncement]:
-    """Search GIZ with each configured keyword and filter by publication date."""
+    """Search GIZ and print unique new results after all keywords. @spec REQ-07, REQ-17"""
     if sync_playwright is None:
         raise RuntimeError(
             "Playwright is not installed. Run: pip install playwright && "
@@ -249,6 +251,7 @@ def search_giz_announcements(
 
     print(f"Including GIZ announcements published on or after {date_cutoff:%d.%m.%Y}.")
     unique: dict[str, GIZAnnouncement] = {}
+    new_unique: dict[str, GIZAnnouncement] = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=headless)
         try:
@@ -275,7 +278,6 @@ def search_giz_announcements(
                         timeout=60000,
                     )
 
-                    keyword_results: dict[str, GIZAnnouncement] = {}
                     current_page, total_pages = _page_numbers(page)
                     while True:
                         for announcement in _extract_page_announcements(
@@ -285,7 +287,7 @@ def search_giz_announcements(
                                 continue
                             key = announcement_identity(announcement)
                             if key not in previously_seen:
-                                merge_announcement(keyword_results, announcement)
+                                merge_announcement(new_unique, announcement)
                             merge_announcement(unique, announcement)
 
                         if current_page >= total_pages:
@@ -301,13 +303,11 @@ def search_giz_announcements(
                         )
                         current_page, total_pages = _page_numbers(page)
 
-                    print_keyword_results(
-                        keyword, keyword_results.values(), theme=theme.name
-                    )
                 print()
         finally:
             browser.close()
 
+    print_unique_results("GIZ", new_unique.values())
     return list(unique.values())
 
 
