@@ -3,10 +3,10 @@
 ## Project Context
 
 * **Goal:** Find IT-related public procurement opportunities across multiple portals, retain their history, and make new notices reviewable.
-* **Current state:** Active development. The main monitor and standalone DTVP, Brandenburg, BW, Berlin, Niedersachsen, NRW, ESA STAR, GIZ, and Hessen search modules are present; `monitor-all` attempts all ten sources.
+* **Current state:** Active development. The main monitor and standalone DTVP, Brandenburg, BW, Berlin, Niedersachsen, NRW, ESA STAR, GIZ, Hessen, Sachsen, and RIB search modules are present; `monitor-all` attempts all twelve sources.
 * **Last technical decision:** Keep per-portal histories independent and merge current-run results by normalized title, date, client, and URL.
-* **Validation:** REQ-17 standalone/combined focused tests: 132 passed, 1 known Brandenburg test deselected. Full suite: 155 passed, 1 pre-existing Brandenburg theme-configuration failure. Python compilation, CLI help, and CRLF-aware whitespace checks passed; lint still reports three pre-existing return-placement findings in Brandenburg, DTVP, and GIZ.
-* **Next step:** The standalone unique-results output is complete. Resolve the pre-existing Brandenburg keyword-configuration failure separately if requested.
+* **Validation:** RIB and combined-monitor tests: 24 passed. Full suite: 185 passed, 1 pre-existing Brandenburg theme-configuration failure. Changed-file lint reports no errors.
+* **Next step:** Resolve the pre-existing Brandenburg theme-configuration test failure.
 
 ## Checklist
 
@@ -30,10 +30,12 @@
 - [x] Implement the standalone NRW Vergabemarktplatz search with Niedersachsen's themes, active tender filtering, independent history, pagination, and optional CSV export (REQ-15).
 - [x] Add standalone Hessen search using NRW's exact themes/keywords, deduplicate by detail URL, and retain independent history (REQ-16).
 - [x] Expand `monitor-all` to all portal integrations and report/export cross-source unique results while preserving separate histories (REQ-16).
-- [x] Update all standalone portal analyses to print each new result once at the end, merging keyword/path attribution (REQ-17).
+- [x] Apply ESA-style colored attribution and indented result formatting to `search`, `monitor`, `monitor-all`, and all standalone portal analyses; retain unique counts and merged metadata (REQ-17).
+- [x] Add Sachsen search with Hessen's themes, inclusive 20 Nov 2026 cutoff, independent new-only history, and `monitor-all` integration (REQ-18).
+- [x] Add RIB Tender search with Hessen's themes, all seven screenshot-selected registries, inclusive 20 Nov 2026 cutoff, independent new-only history, CSV export, and `monitor-all` integration (REQ-19).
 - [x] Add English ChatGPT phase prompts for Spec, Plan, Build, Test, Simplify, Ship, and optional Maintain.
 - [x] Complete initial project specifications, as-is architecture, and project context after owner confirmation.
-- [ ] Resolve the pre-existing Brandenburg theme-configuration test failure; latest full run: 153 passed, 1 failed.
+- [ ] Resolve the pre-existing Brandenburg theme-configuration test failure; latest full run: 184 passed, 1 failed.
 - [x] Specify and approve REQ-10: run all five portals together, preserve independent histories, report per-source failures, and merge only exact title/date/client/link matches.
 - [ ] Improve CLI help to clearly describe `search`, `monitor`, and `install-task`.
 - [ ] Audit all application functions and add a descriptive multi-line docstring following [PEP 257](https://peps.python.org/pep-0257/#multi-line-docstrings).
@@ -44,7 +46,7 @@
 - [ ] Investigate and document the specific Pylance message that needs correction; the original backlog item did not identify its text or location.
 - [ ] Define an observable email delivery status before uncommenting send-related tests.
 - [ ] Resolve contributor count, author/company attribution, and application license.
-- [ ] Decide a separate changelog location/process for the application; preserve `dbv-specs-ops/CHANGELOG.md`, which documents the bundled framework.
+- [x] Use the root `CHANGELOG.md` for application release notes; preserve `dbv-specs-ops/CHANGELOG.md`, which documents the bundled framework.
 - [ ] Add an IT-Ausschreibung search mode for multiple result pages; assess incremental/date-filtered search to keep large result sets manageable.
 - [ ] Consider a dry-run mode that searches without changing seen-history files.
 - [ ] Consider configuration for SMTP settings and default history/export paths.
@@ -59,7 +61,7 @@
 - Combined output is current-run only; accumulated all-source history export is not part of REQ-10.
 - External portal selectors and search behavior can change without notice.
 - Test coverage percentage has not been measured.
-- The first `dbv-lint.py` run during adoption reported existing findings; current `--changed` output still flags return-placement issues in Brandenburg, DTVP, and GIZ plus legacy traceability and parse warnings, but none in the combined monitor.
+- The first `dbv-lint.py` run during adoption reported existing findings; current `--changed` output has no errors and retains a legacy traceability warning for requirements without `@spec` coverage.
 - The `check` helper now invokes the all-portal workflow in one command.
 - The standalone root `TODO.md` was consolidated into this project backlog; completed historical entries are omitted because current completed work is tracked above.
 
@@ -67,8 +69,8 @@
 
 ## Context Snapshot
 
-> **Last updated:** 2026-11-26
-> **Exact point:** Implemented REQ-17: standalone portal analyses show one final unique list of new tenders after all keyword/path searches.
-> **Decision:** Keep per-keyword/path progress, aggregate visible new tenders by the portal's current identity, and print each once with merged attribution. Histories, return values, CSV, date filtering, and `monitor-all` are unchanged.
-> **Validation:** Focused standalone/combined tests: 132 passed, one pre-existing Brandenburg configuration test deselected. Full suite: 155 passed, one known Brandenburg configuration failure. Syntax, CLI help, and CRLF-aware whitespace checks passed; changed-file lint still reports three known findings in pre-existing functions.
-> **Next action:** Investigate the unrelated Brandenburg theme-configuration mismatch only if requested.
+> **Last updated:** 2026-12-01
+> **Exact point:** Implemented and validated the approved RIB Tender integration (REQ-19), including live detail-timeout fallback and refreshed history.
+> **Decision:** Reuse Hessen's exact themes/keywords and the 20.11.2026 cutoff; enable all seven registries shown, leave contracting-authority and location filters unset, and retain the portal's 30 km radius and default additional options.
+> **Validation:** 24 focused tests pass; the full suite has 185 passes and the known unrelated Brandenburg configuration failure. The refreshed independent history contains 43 unique notices with corrected deadline/procedure metadata; lint, compilation, CLI help, shell syntax, and targeted whitespace checks passed.
+> **Next action:** Resolve the known Brandenburg test failure (separate backlog item).

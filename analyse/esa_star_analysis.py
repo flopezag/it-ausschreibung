@@ -21,7 +21,6 @@ from analyse.terminal import (
     COLOR_RESET,
     KEYWORD_COLOR,
     THEME_COLOR,
-    print_unique_results,
 )
 
 try:
@@ -784,6 +783,36 @@ def print_row_results(row_results: Iterable[ESARowSearchResult]) -> None:
         )
         if not row_result.tenders:
             print("  No matching intended calls.")
+
+
+def _display_metadata(value: str) -> str:
+    parts = [item.strip() for item in value.split(";") if item.strip()]
+    result = ", ".join(parts)
+    return result
+
+
+def print_unique_tender_results(tenders: Iterable[ESAStarTender]) -> None:
+    """Print unique new tenders in the colored ESA STAR style. @spec REQ-17"""
+    results = list(tenders)
+    print(f"\n{len(results)} unique new ESA STAR result(s):")
+    for tender in results:
+        categories = _display_metadata(tender.category)
+        keywords = _display_metadata(tender.technology_keyword)
+        print(
+            f"\n{THEME_COLOR}[{categories}]{COLOR_RESET} "
+            f"{KEYWORD_COLOR}{keywords}{COLOR_RESET}\n"
+            f"  ESA Technology Tree path: "
+            f"{_display_metadata(tender.technology_tree_path)}\n"
+            f"  Selected live ESA path: "
+            f"{_display_metadata(tender.selected_tree_path)}\n"
+            "  Results: 1\n"
+            f"  - {tender.tender_action_number} | {tender.status} | "
+            f"{tender.announcement_date} | {tender.title}\n"
+            f"    {tender.description}\n"
+            f"    {tender.url}"
+        )
+
+
 def load_seen_tenders(seen_file: str | Path) -> list[ESAStarTender]:
     """Load this portal's independent JSON history. @spec REQ-08, REQ-14"""
     path = Path(seen_file)
@@ -938,7 +967,7 @@ def main() -> None:
         for key, tender in current.items()
         if key not in seen_keys
     }
-    print_unique_results("ESA STAR", new_tenders.values())
+    print_unique_tender_results(new_tenders.values())
 
     saved: dict[str, ESAStarTender] = {}
     for tender in [*seen_tenders, *current.values()]:

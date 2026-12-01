@@ -8,7 +8,12 @@ from analyse.monitor import monitor
 from analyse.parser import parse_keyword_arg
 from analyse.tasks import install_windows_task
 from analyse.storage import save_results_csv
-from analyse.terminal import COLOR_RESET, KEYWORD_COLOR, THEME_COLOR
+from analyse.terminal import (
+    COLOR_RESET,
+    KEYWORD_COLOR,
+    THEME_COLOR,
+    print_unique_results,
+)
 
 
 THEME_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -65,8 +70,10 @@ def main() -> None:
     if args.command == "search":
         kw = parse_keyword_arg(args.keyword) if args.keyword is not None else THEME_KEYWORDS
 
-        tenders = {}
-        
+        tenders = []
+        themes_by_url: dict[str, list[str]] = {}
+        keywords_by_url: dict[str, list[str]] = {}
+
         if isinstance(kw, dict) and any(
             not isinstance(value, str) for value in kw.values()
         ):
@@ -79,11 +86,29 @@ def main() -> None:
                     )
                 for tender in search_tenders(keywords, headless=not args.headed):
                     unique[tender.url] = tender
+                    themes = themes_by_url.setdefault(tender.url, [])
+                    if theme not in themes:
+                        themes.append(theme)
             tenders = list(unique.values())
         else:
             tenders = search_tenders(kw, headless=not args.headed)
-        for tender in tenders:
-            print(f"\n{tender.title} {tender.url}")
+            search_terms = (
+                [kw]
+                if isinstance(kw, str)
+                else [str(value) for value in kw]
+                if not isinstance(kw, dict)
+                else [str(value) for value in kw.values()]
+            )
+            keywords_by_url = {
+                tender.url: search_terms for tender in tenders
+            }
+        print_unique_results(
+            "IT-Ausschreibung",
+            tenders,
+            themes_by_url=themes_by_url,
+            keywords_by_url=keywords_by_url,
+            heading=f"\n{len(tenders)} unique IT-Ausschreibung result(s):",
+        )
         if args.csv_file:
             save_results_csv(tenders, args.csv_file)
 

@@ -394,11 +394,13 @@ def test_monitor_searches_all_theme_groups_and_deduplicates_results(
     assert output.count("\033[93mMonitoring keyword:") == 3
     assert "\033[96mMonitoring theme: AI\033[0m" in output
     assert "\033[93mMonitoring keyword: chatbot\033[0m" in output
-    assert "Matched keyword(s): chatbot, llm, qml" in output
-    assert "Matched keyword(s): qml" in output
+    assert "\033[96m[AI, Quantum]\033[0m" in output
+    assert "\033[93mchatbot, llm, qml\033[0m" in output
+    assert "2 unique new IT-Ausschreibung result(s):" in output
     assert "Monitoring IT-Ausschreibung tenders for keyword: " \
         "AI: chatbot, llm, Quantum: qml" in output
     assert "- Shared result" in output
+    assert "Previously seen" not in output
 
 
 def test_monitor_reports_matches_even_when_all_are_already_seen(
@@ -415,10 +417,9 @@ def test_monitor_reports_matches_even_when_all_are_already_seen(
     )
 
     assert monitor("llm", seen_file) == []
-    assert (
-        "Search complete: 1 found, 0 new, 1 already seen."
-        in capsys.readouterr().out
-    )
+    output = capsys.readouterr().out
+    assert "Search complete: 1 found, 0 new, 1 already seen." in output
+    assert "0 unique new IT-Ausschreibung result(s):" in output
 
 
 def test_cli_monitor_defaults_to_all_configured_theme_keywords(
@@ -469,6 +470,8 @@ def test_cli_search_defaults_to_each_configured_theme(
     assert "\033[96mMonitoring theme: AI\033[0m" in output
     assert "\033[93mMonitoring keyword: chatbot\033[0m" in output
     assert output.count("https://example.com/shared") == 1
+    assert "1 unique IT-Ausschreibung result(s):" in output
+    assert "Results: 1\n  - roboter" in output
 
 
 def test_cli_theme_keywords_cover_every_term_from_check():

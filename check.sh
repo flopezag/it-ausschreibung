@@ -53,6 +53,8 @@ case "$choice" in
             'python -m analyse.esa_star_analysis'
             'python -m analyse.nrw_analysis'
             'python -m analyse.hessen_analysis'
+            'python -m analyse.sachsen_analysis'
+            'python -m analyse.rib_analysis'
         )
 
         labels=(
@@ -66,6 +68,8 @@ case "$choice" in
             'ESA STAR analysis'
             'NRW analysis'
             'Hessen analysis'
+            'Sachsen analysis'
+            'RIB Tender analysis'
         )
 
         for i in "${!commands[@]}"; do

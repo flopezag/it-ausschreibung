@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from pathlib import Path
 from typing import Iterable
@@ -7,7 +7,12 @@ from analyse.browser_search import search_tenders, search_tenders_by_keyword
 from analyse.mailer import send_email_alert
 from analyse.models import Tender
 from analyse.storage import load_seen_urls, save_results_csv, save_seen_urls
-from analyse.terminal import COLOR_RESET, KEYWORD_COLOR, THEME_COLOR
+from analyse.terminal import (
+    COLOR_RESET,
+    KEYWORD_COLOR,
+    THEME_COLOR,
+    print_unique_results,
+)
 
 
 def _bucket_name_for_keyword(keyword: str | Iterable[str] | dict[str, str]) -> str:
@@ -135,14 +140,21 @@ def monitor(
     print(f"Monitoring IT-Ausschreibung tenders for keyword: {display}")
 
     matched_keywords: dict[str, list[str]] = {}
+    matched_themes: dict[str, list[str]] = {}
     if theme_groups is None:
         tenders = search_tenders(keyword=keyword, headless=headless)
         bucket_name = _bucket_name_for_keyword(keyword)
+        search_keywords = [
+            item.strip() for item in bucket_name.split(",") if item.strip()
+        ]
         seen_urls = load_seen_urls(seen_file, keyword=bucket_name)
         new_tenders = [tender for tender in tenders if tender.url not in seen_urls]
         save_seen_urls(
             [tender.url for tender in tenders], seen_file, keyword=bucket_name
         )
+        matched_keywords = {
+            tender.url: search_keywords for tender in tenders
+        }
     else:
         all_seen_urls = load_seen_urls(seen_file)
         tender_by_url: dict[str, Tender] = {}
@@ -161,6 +173,9 @@ def monitor(
             for search_keyword, keyword_tenders in tenders_by_keyword.items():
                 for tender in keyword_tenders:
                     theme_tenders_by_url[tender.url] = tender
+                    themes = matched_themes.setdefault(tender.url, [])
+                    if theme not in themes:
+                        themes.append(theme)
                     matches = matched_keywords.setdefault(tender.url, [])
                     if search_keyword not in matches:
                         matches.append(search_keyword)
@@ -184,13 +199,12 @@ def monitor(
         f"Search complete: {len(tenders)} found, {len(new_tenders)} new, "
         f"{len(tenders) - len(new_tenders)} already seen."
     )
-
-    if new_tenders:
-        body = build_email_body(
-            keyword,
-            new_tenders,
-            matched_keywords if theme_groups is not None else None,
-        )
-        print(f"New tender matches:\n\n{body}")
+    print_unique_results(
+        "IT-Ausschreibung",
+        new_tenders,
+        themes_by_url=matched_themes if theme_groups is not None else None,
+        keywords_by_url=matched_keywords,
+        heading=f"\n{len(new_tenders)} unique new IT-Ausschreibung result(s):",
+    )
 
     return new_tenders

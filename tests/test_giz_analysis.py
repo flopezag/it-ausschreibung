@@ -262,7 +262,11 @@ def test_search_uses_themes_filters_seen_old_results_and_walks_pages(
     assert output.count("Recent") == 1
     assert output.count("Second page") == 1
     assert "unique new GIZ result(s)" in output
-    assert "[GIZ | themes: AI | keywords: alpha, beta]" in output
+    assert (
+        f"{giz_analysis.THEME_COLOR}[AI]{giz_analysis.COLOR_RESET} "
+        f"{giz_analysis.KEYWORD_COLOR}alpha, beta"
+        f"{giz_analysis.COLOR_RESET}"
+    ) in output
     assert output.rindex("Monitoring GIZ keyword: beta") < output.index(
         "unique new GIZ result(s)"
     )

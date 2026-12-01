@@ -268,8 +268,10 @@ def test_search_uses_theme_cpv_and_filters_by_publication_date(
     assert output.count("New announcement") == 1
     assert "unique new DTVP result(s)" in output
     assert (
-        "[DTVP | themes: AI, Robotics | "
-        "keywords: Künstliche Intelligenz, Drohne]"
+        f"{dtvp_analysis.THEME_COLOR}[AI, Robotics]"
+        f"{dtvp_analysis.COLOR_RESET} "
+        f"{dtvp_analysis.KEYWORD_COLOR}Künstliche Intelligenz, Drohne"
+        f"{dtvp_analysis.COLOR_RESET}"
     ) in output
     assert output.index("DTVP search completed") < output.index(
         "unique new DTVP result(s)"
@@ -291,8 +293,8 @@ def test_search_uses_theme_cpv_and_filters_by_publication_date(
     assert "Timing DTVP keyword 'Drohne':" in output
     assert "1 page(s)" in output
     assert "DTVP search completed in " in output
-    assert output.count(dtvp_analysis.THEME_COLOR) == 2
-    assert output.count(dtvp_analysis.KEYWORD_COLOR) == 2
+    assert output.count(dtvp_analysis.THEME_COLOR) == 3
+    assert output.count(dtvp_analysis.KEYWORD_COLOR) == 3
     assert output.index("Timing DTVP keyword 'Künstliche Intelligenz':") < output.index(
         f"{dtvp_analysis.THEME_COLOR}Monitoring DTVP theme: Robotics"
     )

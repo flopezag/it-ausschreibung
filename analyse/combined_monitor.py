@@ -27,10 +27,13 @@ from analyse import (
     hessen_analysis,
     niedersachsen_analysis,
     nrw_analysis,
+    rib_analysis,
+    sachsen_analysis,
 )
 from analyse.browser_search import search_tenders_by_keyword
 from analyse.models import Tender
 from analyse.storage import save_seen_urls
+from analyse.terminal import print_unique_results
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,8 @@ HISTORY_FILES = {
     "ESA STAR": "output/seen_esa_star.json",
     "GIZ": "output/seen_giz.json",
     "Hessen": hessen_analysis.HESSEN_SEEN_FILE,
+    "Sachsen": sachsen_analysis.SACHSEN_SEEN_FILE,
+    "RIB": rib_analysis.RIB_SEEN_FILE,
 }
 
 
@@ -444,6 +449,34 @@ def run_combined_monitor(
                 headless,
             ),
         ),
+        _run_quietly(
+            lambda: _run_history_source(
+                "Sachsen",
+                history_files["Sachsen"],
+                sachsen_analysis.load_seen_projects,
+                sachsen_analysis.project_identity,
+                lambda seen, visible: sachsen_analysis.search_sachsen_projects(
+                    headless=visible
+                ),
+                sachsen_analysis.merge_project,
+                sachsen_analysis.save_seen_projects,
+                headless,
+            ),
+        ),
+        _run_quietly(
+            lambda: _run_history_source(
+                "RIB",
+                history_files["RIB"],
+                rib_analysis.load_seen_projects,
+                rib_analysis.project_identity,
+                lambda seen, visible: rib_analysis.search_rib_projects(
+                    headless=visible
+                ),
+                rib_analysis.merge_project,
+                rib_analysis.save_seen_projects,
+                headless,
+            ),
+        ),
     ]
 
     for outcome in outcomes:
@@ -453,21 +486,12 @@ def run_combined_monitor(
     unique_notices = deduplicate_notices(
         notice for outcome in outcomes for notice in outcome.notices
     )
-    print(f"\n{len(unique_notices)} unique current-run notice(s):")
-    for notice in unique_notices:
-        match_details = [notice.source]
-        if notice.theme:
-            themes = ", ".join(item.strip() for item in notice.theme.split(";"))
-            match_details.append(f"themes: {themes}")
-        if notice.keyword:
-            keywords = ", ".join(
-                item.strip() for item in notice.keyword.split(";")
-            )
-            match_details.append(f"keywords: {keywords}")
-        print(
-            f"- [{' | '.join(match_details)}] {notice.title} | "
-            f"{notice.published} | {notice.client}\n  {notice.url}"
-        )
+    print_unique_results(
+        "monitor-all",
+        unique_notices,
+        include_source=True,
+        heading=f"\n{len(unique_notices)} unique current-run notice(s):",
+    )
 
     export_failed = False
     if csv_file:

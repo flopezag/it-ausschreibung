@@ -289,8 +289,10 @@ def test_main_prints_unique_results_after_all_keyword_searches(
     output = capsys.readouterr().out
     assert output.count("Tender title") == 1
     assert (
-        "[Hessen | themes: Software, Cybersecurity | "
-        "keywords: Software, DevSecOps]"
+        f"{hessen_analysis.THEME_COLOR}[Software, Cybersecurity]"
+        f"{hessen_analysis.COLOR_RESET} "
+        f"{hessen_analysis.KEYWORD_COLOR}Software, DevSecOps"
+        f"{hessen_analysis.COLOR_RESET}"
     ) in output
 
 

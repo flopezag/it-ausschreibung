@@ -346,8 +346,10 @@ def test_search_brandenburg_projects_filters_seen_and_old_results(
     output = capsys.readouterr().out
     assert output.count("Fresh project") == 1
     assert (
-        "[Brandenburg | themes: AI | "
-        "keywords: Datenanalyse, SBOM]"
+        f"{brandenburg_analysis.THEME_COLOR}[AI]"
+        f"{brandenburg_analysis.COLOR_RESET} "
+        f"{brandenburg_analysis.KEYWORD_COLOR}Datenanalyse, SBOM"
+        f"{brandenburg_analysis.COLOR_RESET}"
     ) in output
     assert "unique new Brandenburg result(s)" in output
     assert output.rindex("Monitoring Brandenburg keyword: SBOM") < output.index(

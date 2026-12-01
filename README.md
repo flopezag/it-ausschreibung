@@ -2,8 +2,8 @@
 
 Searches `it-ausschreibung.de` for tenders, tracks previously seen results, and
 includes standalone searches for announcements on DTVP and the Brandenburg,
-Baden-Württemberg, Berlin, Niedersachsen, NRW, Hessen, and GIZ procurement
-portals, plus intended calls from ESA STAR.
+Baden-Württemberg, Berlin, Niedersachsen, NRW, Hessen, Sachsen, RIB Tender, and GIZ
+procurement portals, plus intended calls from ESA STAR.
 
 Default JSON histories and their `.bk` backups are stored in the repository's
 `output/` directory. You can override a history location with `--seen-file`.
@@ -78,9 +78,11 @@ searches all terms and deduplicates matching tender URLs.
 The `search` command prints unique tenders matching any configured term. The
 `monitor` command reports the total number of tenders found, how many are
 new, and how many were already in history, including when no new tenders are
-found. It lists details and matching keyword(s) for new tenders. Its optional
-`--csv-file` exports all tenders found during that run, including tenders
-already in history.
+found. It lists unique new details and matching keyword(s) for new tenders.
+Search, monitor, monitor-all, and standalone result lists use ESA STAR's
+colored attribution headings and indented metadata, result-count, title, and
+URL lines. The monitor's optional `--csv-file` option exports all tenders
+found during that run, including tenders already in history.
 
 Run every configured portal monitor together and print only unique current-run
 matches:
@@ -90,20 +92,22 @@ python analyse.py monitor-all
 ```
 
 Records are merged only when title, publication date, client, and link match;
-their sources and matching keywords/themes are combined and shown in brackets
-before each result, with multiple themes and keywords separated by commas. Add
+their sources and matching keywords/themes are combined in the colored
+attribution heading before each result, with multiple themes and keywords
+separated by commas. Add
 `--csv-file combined.csv` to export the results, or `--headed` to show the
 browsers. Each portal keeps its own history, and later searches continue if a
 source fails. The command reports failures and exits non-zero if any source or
 requested export fails. IT-Ausschreibung's public `Auftraggeber` address is
 used as the client value because its organization name is not shown publicly.
 The sources are IT-Ausschreibung, DTVP, Brandenburg, Baden-Württemberg,
-Berlin, Niedersachsen, NRW, ESA STAR, GIZ, and Hessen.
+Berlin, Niedersachsen, NRW, ESA STAR, GIZ, Hessen, Sachsen, and RIB.
 
 Each standalone portal command searches every configured keyword or path
 before listing results. It prints each new tender once at the end, merging its
 matched themes and keywords; tenders already in that portal's history are not
-repeated as new.
+repeated as new. Final result lists use ESA STAR's colored theme/keyword
+headings and indented metadata, count, title, and URL lines.
 
 To search or monitor a custom set of keywords, pass a comma-separated list:
 
@@ -346,6 +350,54 @@ results, or `--headed` to show the browser. Changed JSON history and existing
 CSV output are backed up to `.bk`. Hessen is available as a standalone
 command and is included in `monitor-all`.
 
+## Sachsen Vergabeplattform
+
+The standalone Sachsen search uses the public `InvitationToTender` listing at
+`https://www.evergabe.sachsen.de/NetServer/`. It searches with Hessen's exact
+six themes and keywords, follows all result pages, and retains the listing's
+publication date, deadline, procedure, legal framework, authority, and public
+detail URL. The inclusive default publication cutoff is 20 November 2026; use
+`--published-since YYYY-MM-DD` to override it.
+
+Run the search from the repository root:
+
+```bash
+python -m analyse.sachsen_analysis
+```
+
+History is kept separately in `output/seen_sachsen.json`. The first run shows
+matching notices from the cutoff as new; later runs show only notices not
+already in that history. Use `--seen-file` to select another history,
+`--csv-file path/to/results.csv` to export accumulated results, or `--headed`
+to show the browser. Changed JSON history and existing CSV output are backed
+up to `.bk`. Sachsen is also included in `monitor-all`.
+
+## RIB Tender
+
+The standalone RIB Tender search uses the public publications page at
+`https://www.myorder.rib.de/public/publications` and Hessen's exact themes and
+keywords. It enables the seven registries shown in the approved screenshots:
+Vergabeplattform Bayern, Berlin, Wuppertal, Stuttgart, Hannover, GMSH, and
+RIB eVergabe. It keeps publication-date descending sort, leaves the location
+blank with the 30 km radius, and leaves additional filters at their defaults.
+The search loads results in 20-card batches until all matches are read or the
+oldest loaded publication is earlier than the inclusive 20 November 2026
+cutoff. Use
+`--published-since YYYY-MM-DD` to override the cutoff.
+
+Run the search from the repository root:
+
+```bash
+python -m analyse.rib_analysis
+```
+
+History is kept separately in `output/seen_rib.json`; only unique new results
+are printed. Detail pages provide authority, deadline, execution place,
+procedure, and regulation where available. Use `--seen-file` to select another
+history, `--csv-file path/to/results.csv` to export accumulated results, or
+`--headed` to show the browser. Changed JSON history and existing CSV exports
+are backed up to `.bk`. RIB is also included in `monitor-all`.
+
 ## ESA STAR intended calls
 
 The standalone ESA STAR search uses
@@ -354,7 +406,9 @@ filters Country `DE`, and searches the full ESA Technology Keywords tree for
 each of the 32 supplied category/path rows. When the live tree differs from a
 supplied path, the search uses an explicit live-path mapping and prints both
 the supplied and selected paths. Terminal output highlights each category and
-technology keyword using the same colors as the other portal searches. The
+technology keyword using the same colors as the other portal searches. Its
+final unique-new-results section shows the total count and keeps this colored
+category/keyword style for each tender. The
 current mappings include an intermediate parent for two on-board
 machine-learning rows, portal spelling/spacing
 differences for two rows, and the live `I` Mission Control node where the

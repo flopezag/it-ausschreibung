@@ -450,7 +450,11 @@ def test_search_paginates_filters_seen_and_old_projects_and_merges_metadata(
     ]
     output = capsys.readouterr().out
     assert output.count("Fresh project") == 1
-    assert "[Baden-Württemberg | themes: AI | keywords: Datenanalyse, Sprachmodell]" in output
+    assert (
+        f"{bw_analysis.THEME_COLOR}[AI]{bw_analysis.COLOR_RESET} "
+        f"{bw_analysis.KEYWORD_COLOR}Datenanalyse, Sprachmodell"
+        f"{bw_analysis.COLOR_RESET}"
+    ) in output
     assert output.rindex("Monitoring Baden-Württemberg keyword: Sprachmodell") < output.index(
         "unique new Baden-Württemberg result(s)"
     )

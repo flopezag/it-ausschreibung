@@ -18,6 +18,8 @@ from analyse import (
     hessen_analysis,
     niedersachsen_analysis,
     nrw_analysis,
+    rib_analysis,
+    sachsen_analysis,
 )
 from analyse import cli as analyse_cli
 from analyse import combined_monitor
@@ -62,6 +64,14 @@ def _patch_empty_searches(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         hessen_analysis, "search_hessen_projects", lambda headless: []
+    )
+    monkeypatch.setattr(
+        sachsen_analysis,
+        "search_sachsen_projects",
+        lambda headless, published_since=sachsen_analysis.DEFAULT_PUBLISHED_SINCE: [],
+    )
+    monkeypatch.setattr(
+        rib_analysis, "search_rib_projects", lambda headless: []
     )
 
 
@@ -161,6 +171,42 @@ def test_monitor_all_exports_unique_results_and_keeps_source_histories(
         ],
     )
     monkeypatch.setattr(
+        sachsen_analysis,
+        "search_sachsen_projects",
+        lambda headless, published_since=sachsen_analysis.DEFAULT_PUBLISHED_SINCE: [
+            sachsen_analysis.SachsenProject(
+                "06.11.2026",
+                "07.12.2026",
+                "Multi-LLM platform",
+                "Öffentliche Ausschreibung",
+                "VOL/VgV",
+                "20355 Hamburg",
+                "generative KI",
+                "https://example.com/tender",
+                "AI",
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        rib_analysis,
+        "search_rib_projects",
+        lambda headless: [
+            rib_analysis.RIBProject(
+                "06.11.2026",
+                "07.12.2026",
+                "Multi-LLM platform",
+                "20355 Hamburg",
+                "Open procedure",
+                "VgV",
+                "Hamburg",
+                "IT services",
+                "RIB keyword",
+                "https://example.com/tender",
+                "Software",
+            )
+        ],
+    )
+    monkeypatch.setattr(
         bw_analysis, "search_bw_projects", lambda headless, seen_keys: []
     )
     monkeypatch.setattr(
@@ -178,7 +224,9 @@ def test_monitor_all_exports_unique_results_and_keeps_source_histories(
         rows = list(csv.DictReader(file))
     assert list(rows[0]) == list(combined_monitor.CSV_COLUMNS)
     assert len(rows) == 1
-    assert rows[0]["source"] == "IT-Ausschreibung; DTVP; Brandenburg"
+    assert rows[0]["source"] == (
+        "IT-Ausschreibung; DTVP; Brandenburg; Sachsen; RIB"
+    )
     assert rows[0]["published"] == "06.11.2026"
     assert rows[0]["client"] == "20355 Hamburg"
     assert rows[0]["url"] == "https://example.com/tender"
@@ -187,9 +235,14 @@ def test_monitor_all_exports_unique_results_and_keeps_source_histories(
     assert "unified portal's duplicate result" not in printed
     assert printed.count("Multi-LLM platform") == 1
     assert (
-        "[IT-Ausschreibung; DTVP; Brandenburg | themes: AI, Software | "
-        "keywords: llm, large language model, Sprachmodell]"
+        "\033[96m[IT-Ausschreibung, DTVP, Brandenburg, Sachsen, RIB | "
+        "themes: AI, Software]\033[0m"
     ) in printed
+    assert (
+        "\033[93mkeywords: llm, large language model, Sprachmodell, "
+        "generative KI, RIB keyword\033[0m"
+    ) in printed
+    assert "Results: 1\n  - Multi-LLM platform" in printed
     assert Path(_history_paths(tmp_path)["DTVP"]).exists()
     assert Path(_history_paths(tmp_path)["Brandenburg"]).exists()
     assert Path(_history_paths(tmp_path)["Baden-Württemberg"]).exists()
@@ -199,6 +252,8 @@ def test_monitor_all_exports_unique_results_and_keeps_source_histories(
     assert Path(_history_paths(tmp_path)["ESA STAR"]).exists()
     assert Path(_history_paths(tmp_path)["GIZ"]).exists()
     assert Path(_history_paths(tmp_path)["Hessen"]).exists()
+    assert Path(_history_paths(tmp_path)["Sachsen"]).exists()
+    assert Path(_history_paths(tmp_path)["RIB"]).exists()
 
     previous_csv = output.read_text(encoding="utf-8")
     assert combined_monitor.run_combined_monitor(
@@ -287,6 +342,18 @@ def test_monitor_all_continues_after_failure_without_replacing_failed_history(
         "search_hessen_projects",
         lambda headless: later_sources.append("Hessen") or [],
     )
+    monkeypatch.setattr(
+        sachsen_analysis,
+        "search_sachsen_projects",
+        lambda headless, published_since=sachsen_analysis.DEFAULT_PUBLISHED_SINCE: (
+            later_sources.append("Sachsen") or []
+        ),
+    )
+    monkeypatch.setattr(
+        rib_analysis,
+        "search_rib_projects",
+        lambda headless: later_sources.append("RIB") or [],
+    )
 
     status = combined_monitor.run_combined_monitor(
         keyword_groups={"AI": ("llm",)}
@@ -302,11 +369,53 @@ def test_monitor_all_continues_after_failure_without_replacing_failed_history(
         "ESA STAR",
         "GIZ",
         "Hessen",
+        "Sachsen",
+        "RIB",
     ]
     assert history_path.read_text(encoding="utf-8") == old_content
     output = capsys.readouterr().out
     assert "DTVP: FAILED (RuntimeError: DTVP unavailable)" in output
     assert "GIZ: OK; 0 current match(es)." in output
+
+
+def test_monitor_all_preserves_rib_history_when_rib_search_fails(
+    tmp_path, monkeypatch, capsys
+):
+    """Keep RIB history unchanged when the RIB portal search fails.
+
+    The aggregate run reports the source failure and exits non-zero.
+    @spec REQ-19
+    """
+    history_files = _history_paths(tmp_path)
+    monkeypatch.setattr(combined_monitor, "HISTORY_FILES", history_files)
+    _patch_empty_searches(monkeypatch)
+    old_history = rib_analysis.RIBProject(
+        "20.11.2026",
+        "22.11.2026",
+        "Saved RIB tender",
+        "Public authority",
+        "Open procedure",
+        "VgV",
+        "Berlin",
+        "Description",
+        "AI",
+        "https://www.myorder.rib.de/public/publications/12345",
+        "AI",
+    )
+    history_path = Path(history_files["RIB"])
+    rib_analysis.save_seen_projects([old_history], history_path)
+    old_content = history_path.read_text(encoding="utf-8")
+    monkeypatch.setattr(
+        rib_analysis,
+        "search_rib_projects",
+        lambda headless: (_ for _ in ()).throw(RuntimeError("RIB unavailable")),
+    )
+
+    status = combined_monitor.run_combined_monitor(keyword_groups={})
+
+    assert status == 1
+    assert history_path.read_text(encoding="utf-8") == old_content
+    assert "RIB: FAILED (RuntimeError: RIB unavailable)" in capsys.readouterr().out
 
 
 def test_monitor_all_cli_passes_options_and_returns_failure_status(
@@ -437,6 +546,18 @@ def test_monitor_all_attempts_every_portal_in_order(tmp_path, monkeypatch):
         "search_hessen_projects",
         lambda headless: calls.append("Hessen") or [],
     )
+    monkeypatch.setattr(
+        sachsen_analysis,
+        "search_sachsen_projects",
+        lambda headless, published_since=sachsen_analysis.DEFAULT_PUBLISHED_SINCE: (
+            calls.append("Sachsen") or []
+        ),
+    )
+    monkeypatch.setattr(
+        rib_analysis,
+        "search_rib_projects",
+        lambda headless: calls.append("RIB") or [],
+    )
 
     assert (
         combined_monitor.run_combined_monitor(keyword_groups={})
@@ -453,6 +574,8 @@ def test_monitor_all_attempts_every_portal_in_order(tmp_path, monkeypatch):
         "ESA STAR",
         "GIZ",
         "Hessen",
+        "Sachsen",
+        "RIB",
     ]
 
 
@@ -487,6 +610,22 @@ def test_as_notice_maps_berlin_and_esa_star_fields():
         ),
         "ESA STAR",
     )
+    rib_notice = combined_monitor._as_notice(
+        rib_analysis.RIBProject(
+            "06.11.2026",
+            "07.12.2026",
+            "RIB tender",
+            "Public authority",
+            "Open procedure",
+            "VgV",
+            "Berlin",
+            "Description",
+            "AI",
+            "https://example.com/rib",
+            "AI",
+        ),
+        "RIB",
+    )
 
     assert berlin_notice.client == "Berlin"
     assert berlin_notice.publication_type == "Open procedure"
@@ -494,3 +633,8 @@ def test_as_notice_maps_berlin_and_esa_star_fields():
     assert esa_notice.publication_type == "Open"
     assert esa_notice.theme == "AI / Data"
     assert esa_notice.keyword == "Machine learning"
+    assert rib_notice.published == "06.11.2026"
+    assert rib_notice.publication_type == "Open procedure"
+    assert rib_notice.client == "Public authority"
+    assert rib_notice.theme == "AI"
+    assert rib_notice.keyword == "AI"

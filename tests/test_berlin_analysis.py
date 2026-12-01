@@ -433,7 +433,11 @@ def test_search_paginates_filters_seen_and_merges_keyword_matches(
     ]
     output = capsys.readouterr().out
     assert output.count("Fresh project") == 1
-    assert "[Berlin | themes: AI | keywords: Datenanalyse, Sprachmodell]" in output
+    assert (
+        f"{berlin_analysis.THEME_COLOR}[AI]{berlin_analysis.COLOR_RESET} "
+        f"{berlin_analysis.KEYWORD_COLOR}Datenanalyse, Sprachmodell"
+        f"{berlin_analysis.COLOR_RESET}"
+    ) in output
     assert output.rindex("Monitoring Berlin keyword: Sprachmodell") < output.index(
         "unique new Berlin result(s)"
     )

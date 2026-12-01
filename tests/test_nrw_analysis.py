@@ -537,8 +537,10 @@ def test_search_filters_seen_projects_paginates_and_merges_keyword_matches(
     output = capsys.readouterr().out
     assert output.count("Fresh project") == 1
     assert (
-        "[NRW | themes: Software, Cybersecurity | "
-        "keywords: Software, SBOM]"
+        f"{nrw_analysis.THEME_COLOR}[Software, Cybersecurity]"
+        f"{nrw_analysis.COLOR_RESET} "
+        f"{nrw_analysis.KEYWORD_COLOR}Software, SBOM"
+        f"{nrw_analysis.COLOR_RESET}"
     ) in output
     assert output.rindex("Monitoring NRW keyword: SBOM") < output.index(
         "unique new NRW result(s)"

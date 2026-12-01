@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -609,9 +610,24 @@ def test_main_reports_each_row_and_saves_independent_history(
 ):
     """@spec REQ-08, REQ-14, REQ-17"""
     first_row = esa_star_analysis.ESA_STAR_ROWS[0]
+    second_row = esa_star_analysis.ESA_STAR_ROWS[1]
+    first_tender = replace(
+        _tender(),
+        category=first_row.category,
+        technology_keyword=first_row.technology_keyword,
+        technology_tree_path=first_row.tree_path_text,
+        selected_tree_path=first_row.selection_tree_path_text,
+    )
+    second_tender = replace(
+        _tender(),
+        category=second_row.category,
+        technology_keyword=second_row.technology_keyword,
+        technology_tree_path=second_row.tree_path_text,
+        selected_tree_path=second_row.selection_tree_path_text,
+    )
     row_results = [
-        ESARowSearchResult(first_row, (_tender(),)),
-        ESARowSearchResult(esa_star_analysis.ESA_STAR_ROWS[1], (_tender(),)),
+        ESARowSearchResult(first_row, (first_tender,)),
+        ESARowSearchResult(second_row, (second_tender,)),
     ]
     saved: dict[str, object] = {}
     monkeypatch.setattr(
@@ -648,8 +664,18 @@ def test_main_reports_each_row_and_saves_independent_history(
     assert first_row.selection_tree_path_text in output
     assert "Results: 1" in output
     assert output.count("Example call") == 1
-    assert "unique new ESA STAR result(s)" in output
-    assert output.rindex("Results:") < output.index("unique new ESA STAR result(s)")
+    summary = "1 unique new ESA STAR result(s):"
+    assert summary in output
+    assert output[: output.index(summary)].count("Results:") == 2
+    assert (
+        f"{THEME_COLOR}[AI / Data]{COLOR_RESET} "
+        f"{KEYWORD_COLOR}{first_row.technology_keyword}, "
+        f"{second_row.technology_keyword}{COLOR_RESET}"
+    ) in output
+    assert "ESA Technology Tree path: " + first_row.tree_path_text in output
+    assert (
+        "Selected live ESA path: " + second_row.selection_tree_path_text
+    ) in output
     assert len(saved["history"]) == 1
     assert saved["seen_path"] == str(tmp_path / "history.json")
     assert len(saved["csv"]) == 1

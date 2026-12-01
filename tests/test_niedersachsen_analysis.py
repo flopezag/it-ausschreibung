@@ -494,8 +494,10 @@ def test_search_filters_active_type_paginates_and_merges_seen_and_new(
     output = capsys.readouterr().out
     assert output.count("Fresh tender") == 1
     assert (
-        "[Niedersachsen | themes: AI, Software | "
-        "keywords: Datenanalyse, SBOM]"
+        f"{niedersachsen_analysis.THEME_COLOR}[AI, Software]"
+        f"{niedersachsen_analysis.COLOR_RESET} "
+        f"{niedersachsen_analysis.KEYWORD_COLOR}Datenanalyse, SBOM"
+        f"{niedersachsen_analysis.COLOR_RESET}"
     ) in output
     assert output.rindex("Monitoring Niedersachsen keyword: SBOM") < output.index(
         "unique new Niedersachsen result(s)"

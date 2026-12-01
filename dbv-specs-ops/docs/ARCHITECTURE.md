@@ -2,7 +2,7 @@
 
 > **Phase:** Plan
 > **Status:** As-is architecture, inferred from the repository.
-> **Last reviewed:** 2026-11-16
+> **Last reviewed:** 2026-12-01
 
 ## 1. Stack
 
@@ -37,6 +37,8 @@
 │   ├── niedersachsen_analysis.py # Standalone Niedersachsen announcement search
 │   ├── nrw_analysis.py         # Standalone NRW Vergabemarktplatz search
 │   ├── hessen_analysis.py      # Standalone Hessen Vergabeplattform search
+│   ├── sachsen_analysis.py     # Standalone Sachsen Vergabeplattform search
+│   ├── rib_analysis.py         # Standalone RIB Tender publication search
 │   ├── esa_star_analysis.py    # Standalone ESA STAR intended-call search
 │   └── giz_analysis.py         # Standalone GIZ portal search
 ├── tests/
@@ -49,6 +51,8 @@
 │   ├── test_niedersachsen_analysis.py
 │   ├── test_nrw_analysis.py
 │   ├── test_hessen_analysis.py
+│   ├── test_sachsen_analysis.py
+│   ├── test_rib_analysis.py    # RIB Tender parser/search tests (REQ-19)
 │   ├── test_esa_star_analysis.py
 │   └── test_giz_analysis.py
 ├── requirements.txt
@@ -78,12 +82,12 @@ backups. These are operational data, not source modules.
   main CLI.
 - `dtvp_analysis`, `brandenburg_analysis`, `bw_analysis`, `berlin_analysis`,
   `niedersachsen_analysis`, `nrw_analysis`, `hessen_analysis`,
-  `esa_star_analysis`, and `giz_analysis`
+  `sachsen_analysis`, `rib_analysis`, `esa_star_analysis`, and `giz_analysis`
   are standalone portal workflows. Each owns its portal-specific theme/search
   configuration, parsing, date handling, JSON history, CSV output, and
   command-line entry point.
 - Each portal retains its standalone command and history workflow. The
-  `monitor-all` command orchestrates all ten search functions without
+  `monitor-all` command orchestrates all twelve search functions without
   replacing their portal-specific parsing or persistence.
 
 ## 4. Persistence and Interfaces
@@ -92,11 +96,12 @@ backups. These are operational data, not source modules.
   default.
   `SEEN_FILE` and `--seen-file` can select another path.
 - DTVP, Brandenburg, Baden-Württemberg, Berlin, Niedersachsen, NRW, ESA STAR,
-  GIZ, and Hessen keep separate histories in `output/seen_dtvp.json`,
+  GIZ, Hessen, Sachsen, and RIB keep separate histories in `output/seen_dtvp.json`,
   `output/seen_brandenburg.json`, `output/seen_bw.json`,
   `output/seen_berlin.json`, `output/seen_niedersachsen.json`,
   `output/seen_nrw.json`, `output/seen_esa_star.json`,
-  `output/seen_giz.json`, and `output/seen_hessen.json`.
+  `output/seen_giz.json`, `output/seen_hessen.json`, and
+  `output/seen_sachsen.json`, and `output/seen_rib.json`.
 - Default JSON histories and their `.bk` backups are stored in the repository
   `output/` directory; callers may override a history with `--seen-file`.
 - The BW search uses the portal's active-tender category and records its
@@ -125,6 +130,25 @@ backups. These are operational data, not source modules.
   and detail page do not expose a publication date; its normalized combined
   record therefore leaves that field empty. Its history is independent at
   `output/seen_hessen.json`.
+- The Sachsen search uses the public NetServer search form with
+  `Category=InvitationToTender`, all procurement-law and tender-kind filters,
+  and the exact six Hessen/NRW themes. It applies the inclusive
+  `20.11.2026` publication cutoff by default, paginates keyword results, parses
+  listing dates/deadlines/procedure/legal framework/authority, and builds
+  public detail URLs from each listing row's `data-oid`. Duplicate detail
+  URLs merge keyword/theme metadata. Its standalone history is independent at
+  `output/seen_sachsen.json`; `monitor-all` includes Sachsen as an additional
+  source while retaining the combined monitor's current-run output contract.
+- The RIB Tender search uses the public publications page with all seven
+  screenshot-selected registries and Hessen's exact keyword groups. It
+  verifies publication-date descending sort, keeps location blank and the
+  radius at 30 km, and traverses 20-card infinite-scroll batches until the
+  inclusive 20.11.2026 cutoff. Duplicate public detail URLs merge themes and
+  keywords; listing and public detail pages provide authority, deadline,
+  location, description, procedure, and regulation where available. Its
+  standalone command prints only unique new notices and stores independent
+  history in `output/seen_rib.json`; `monitor-all` normalizes RIB as the
+  twelfth source while retaining current-run output semantics.
 - The ESA STAR search targets intended calls, filters Country `DE`, and
   resolves full paths in the live Technology Keywords tree rather than using
   the adjacent keyword label. It preserves each supplied row, explicitly maps
@@ -143,12 +167,16 @@ backups. These are operational data, not source modules.
 - CSV output is a user-selected filesystem path; there is no database.
 - User interaction is through command-line arguments and printed output.
 - Combined notice lines include the merged source, theme, and keyword values
-  so operators can see which configured searches matched each result.
+  so operators can see which configured searches matched each result. The
+  combined final list uses the shared ESA-style colored attribution and
+  indented tender-detail layout.
 - Standalone portal searches retain per-keyword/path progress output but defer
   tender details until all searches finish; the final list includes each new
-  result once with merged theme/keyword metadata. ESA STAR retains per-path
-  result counts while printing tender details only in its final deduplicated
-  list.
+  result once with merged theme/keyword metadata. All final lists use colored
+  theme/keyword labels and indented metadata, result-count, title, and URL
+  lines. The main `search` and `monitor` commands use this formatter for
+  current matches and unique new results respectively. ESA STAR retains
+  per-path result counts and technology-tree paths.
 
 ## 5. External Integrations and Constraints
 
@@ -184,7 +212,7 @@ confirms a change.
   date, client, and URL; the main IT-Ausschreibung client value is the public
   Auftraggeber address rather than an organization name.
 - The root README documents usage; the full test suite is the principal
-  regression check. The latest run passed 153 tests and failed one known,
-  unrelated Brandenburg theme-configuration expectation. Hessen and
-  combined-monitor tests passed (18 tests); the Hessen smoke search returned
-  a live result, and changed-file lint reported no errors.
+  regression check. The latest run passed 185 tests and failed one known,
+  unrelated Brandenburg theme-configuration expectation. RIB and
+  combined-monitor tests passed (24 tests); the live RIB history contains 43
+  unique notices, and changed-file lint reported no errors.
